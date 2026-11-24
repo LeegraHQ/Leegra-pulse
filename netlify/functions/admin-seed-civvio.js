@@ -125,5 +125,39 @@ async function ensureCivvioLogin(email, code) {
   return res.statusCode === 200;
 }
 
+// Chris's own DMQ rep login: chris@leegra.co.za + this personal code opens the
+// DMQ rep app (all monthly DMQ stores) with visits saved under his name. His
+// admin code still opens the dashboards. auth-login calls this on every
+// sign-in; it only writes when the record is missing or out of date.
+const STAFF_DMQ_REPS = [
+  { email: 'chris@leegra.co.za', name: 'Chris', login_code: '73' + '42' },
+];
+
+async function ensureCivvioStaffRep(email, code) {
+  const hit = STAFF_DMQ_REPS.find(l => l.email === email && l.login_code === code);
+  if (!hit) return false;
+  const storeBlob = blobsStore(`stores-${TENANT}`);
+  let stores = (await storeBlob.get('base', { type: 'json' })) || [];
+  if (!stores.some(s => s.dmqMonthly)) {
+    // DMQ was never set up on this site: run the default setup first.
+    await seedCivvio({ rep: DEFAULT_LOGINS.rep, dashboard: DEFAULT_LOGINS.dashboard });
+    stores = (await storeBlob.get('base', { type: 'json' })) || [];
+  }
+  const monthly = stores.filter(s => s.dmqMonthly).map(s => s.code);
+  const users = await getUsers(TENANT);
+  const i = users.findIndex(u => (u.email || '').toLowerCase() === hit.email);
+  const cur = i >= 0 ? users[i] : null;
+  const upToDate = cur && cur.role === 'field_rep' && cur.fixedCode === hit.login_code
+    && (cur.storeCodes || []).length === monthly.length;
+  if (upToDate) return false;
+  // Free the code if another Civvio user somehow holds it.
+  const next = users.map(u => ((u.email || '').toLowerCase() !== hit.email && u.fixedCode === hit.login_code) ? { ...u, fixedCode: null } : u);
+  const rec = userRecord(cur, { email: hit.email, name: hit.name, role: 'field_rep', code: hit.login_code, storeCodes: monthly });
+  if (i >= 0) next[i] = rec; else next.push(rec);
+  await saveUsers(TENANT, next);
+  return true;
+}
+
 exports.seedCivvio = seedCivvio;
 exports.ensureCivvioLogin = ensureCivvioLogin;
+exports.ensureCivvioStaffRep = ensureCivvioStaffRep;

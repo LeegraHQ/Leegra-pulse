@@ -28,7 +28,7 @@ const jwt = require('./_lib/jwt');
 const accessCode = require('./_lib/accesscode');
 const { resolveIdentityByEmail } = require('./_lib/identity');
 const { getOtp, clearOtp, getStores, getAllVisits, computeDashboard, getTenantSettings, recordUserLogin } = require('./_lib/records');
-const { ensureCivvioLogin } = require('./admin-seed-civvio');
+const { ensureCivvioLogin, ensureCivvioStaffRep } = require('./admin-seed-civvio');
 
 exports.handler = async (event) => {
   try {
@@ -123,8 +123,30 @@ async function handle(event) {
   } catch (err) {
     console.error('civvio auto-setup failed', err && err.stack);
   }
+  try {
+    await ensureCivvioStaffRep(normalizedEmail, submittedCode);
+  } catch (err) {
+    console.error('civvio staff rep setup failed', err && err.stack);
+  }
 
   let identity = await resolveIdentityByEmail(normalizedEmail);
+
+  // Staff email + that person's own personal rep code (e.g. Chris's DMQ code):
+  // sign in as their field-rep record on the client that code belongs to.
+  // The admin code is never treated as a rep code, so it still opens the
+  // dashboards exactly as before.
+  if (!isStaffSharedCodeLogin && identity && (identity.kind === 'super_admin' || identity.kind === 'staff')
+      && !accessCode.isAdminCode(submittedCode)) {
+    const asRep = await resolveIdentityByEmail(normalizedEmail, { preferTenantUser: true });
+    const repMatches = !asRep ? []
+      : asRep.kind === 'tenant_user' ? [{ tenant: asRep.tenant, userRecord: asRep.userRecord }]
+      : asRep.kind === 'multi_tenant_user' ? asRep.matches : [];
+    const byCode = repMatches.filter(m => (m.userRecord.role || 'field_rep') === 'field_rep'
+      && m.userRecord.fixedCode && m.userRecord.fixedCode === submittedCode);
+    if (byCode.length === 1) {
+      identity = { kind: 'tenant_user', tenant: byCode[0].tenant, userRecord: byCode[0].userRecord };
+    }
+  }
 
   // Shared code + a staff email: swap in that person's field-rep record so the
   // app opens the rep screens. Refused outright if they don't have one, rather
