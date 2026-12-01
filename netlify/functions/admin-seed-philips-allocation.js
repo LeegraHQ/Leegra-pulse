@@ -64,7 +64,11 @@ exports.handler = async (event) => {
   if (!accessCode.isAdminCode((body.code || '').trim())) {
     return { statusCode: 403, body: JSON.stringify({ error: 'Admin code required' }) };
   }
-  const includeDischem = body.include_dischem === true;
+  return runAllocation({ includeDischem: body.include_dischem === true });
+};
+
+// Also run automatically once per diary month by philips-auto-setup.js.
+async function runAllocation({ includeDischem = false } = {}) {
   const tenantCode = ALLOC.tenantCode;
 
   const [users, stores, questionnaires] = await Promise.all([
@@ -150,4 +154,8 @@ exports.handler = async (event) => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ok: true, tenant_code: tenantCode, period: ALLOC.period, stores_added_without_code: storesAdded, stores_total: stores.length, include_dischem: includeDischem, reps, client_viewers: viewers, demo_account: demo, surveys, surveys_missing: SURVEY_IDS.filter(id => !surveys.some(s => s.id === id)) }),
   };
-};
+}
+
+exports.runAllocation = runAllocation;
+exports.ALLOCATION_PERIOD = ALLOC.period;
+

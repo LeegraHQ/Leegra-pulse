@@ -1444,12 +1444,16 @@ class Component extends DCLogic {
   loadData() {
     this.loadCompPhotos();
     const EMPTY = { feedback: [], attendance: [], salesValue: [], salesVolume: [], growth: [], stock: [], stockPricing: [], competitorFeedback: [], executionReport: [] };
+    // Applies the Philips data bundled with this deploy (diary allocation,
+    // WhatsApp check-ins) the first time the report opens. Runs once, server-side.
+    fetch('/api/philips-auto-setup', { method: 'POST' }).catch(() => {});
     Promise.all([
       fetch('phillips_data.json').then(r => r.json()).catch(() => EMPTY),
       fetch('/api/report-history?tenant=PH-201').then(r => (r.ok ? r.json() : null)).catch(() => null),
       fetch('call_diary.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
       fetch('legacy_cadence.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
-    ]).then(([sidecar, history, callDiary, legacy]) => {
+      fetch('whatsapp_visits.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([sidecar, history, callDiary, legacy, whatsapp]) => {
       this.setState({ callDiary });
       // Philips channel price list (Pricing per channel workbook): fills Philips
       // RRP where a stock row has none. Keyed by channel, then SKU — exact code
@@ -1474,13 +1478,26 @@ class Component extends DCLogic {
       for (const key of Object.keys(sections)) {
         base[key] = [...(base[key] || []), ...sections[key]];
       }
+      // Visits the Blitz team posted in the WhatsApp group (photos + times),
+      // loaded from whatsapp_visits.json the same way as app captures.
+      const waSections = (whatsapp && whatsapp.sections) || {};
+      for (const key of Object.keys(waSections)) {
+        base[key] = [...(base[key] || []), ...waSections[key]];
+      }
       // Legacy (May–Jul 2026) survey answers mapped into the cadence layout.
       const nfa = (x) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().toLowerCase();
       if (legacy) {
         base.stockPricing = [...(base.stockPricing || []), ...(legacy.stockPricing || [])];
         base.executionReport = [...(base.executionReport || []), ...(legacy.executionReport || [])];
         base.competitorFeedback = [...(base.competitorFeedback || []), ...(legacy.competitorFeedback || [])];
-        base.executionPhotos = legacy.executionPhotos || [];
+        {
+          // Keep WhatsApp photos already in base; skip any the legacy set already has.
+          const fileKey = (p) => String(p.file || '').split('/').pop().replace(/\.[a-z]+$/i, '').toLowerCase();
+          const visKey = (p) => [p.rep, p.date, p.time, p.storeName].map(x => String(x || '').trim().toLowerCase()).join('|');
+          const leg = legacy.executionPhotos || [];
+          const legFiles = new Set(leg.map(fileKey)), legVis = new Set(leg.filter(p => p.time).map(visKey));
+          base.executionPhotos = [...leg, ...(base.executionPhotos || []).filter(p => !legFiles.has(fileKey(p)) && !legVis.has(visKey(p)))];
+        }
         base.competitorPhotos = legacy.competitorPhotos || [];
         // Checkers SOH workbook: newest counts replace older rows for the same store + SKU.
         if (legacy.checkersStock && legacy.checkersStock.length) {
@@ -1536,6 +1553,21 @@ class Component extends DCLogic {
         const fk = (r) => [r[0], r[3], r[5], r[6], r[8]].map(nf).join('|');
         const seen = new Set((base.feedback || []).map(fk));
         base.feedback = [...(base.feedback || []), ...(legacy.feedback || []).filter(r => !seen.has(fk(r)))];
+      }
+      // WhatsApp visits also show in each rep's Blitz visit detail.
+      {
+        const nz = (x) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().toLowerCase();
+        const mins = (t) => { const [hh, mm] = String(t || '').split(':').map(Number); return (hh || 0) * 60 + (mm || 0); };
+        const detail = {};
+        for (const [k, rows] of Object.entries(base.blitzVisitDetail || {})) detail[k] = [...rows];
+        for (const r of ((waSections.attendance) || [])) {
+          const list = detail[r[0]] = detail[r[0]] || [];
+          if (list.some(v => String(v.date).slice(0, 10) === r[1] && nz(v.store) === nz(r[7]))) continue;
+          list.push({ date: r[1], store: r[7], channel: r[5], start: r[2] || '—', end: r[3] || '—', duration: mins(r[4]),
+            lateCheckin: !!r[2] && mins(r[2]) > 8 * 60, lateCheckout: !!r[3] && mins(r[3]) > 18 * 60, locationDrift: false, source: 'whatsapp' });
+        }
+        for (const k of Object.keys(detail)) detail[k].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+        base.blitzVisitDetail = detail;
       }
       this.baseData = base;
       this.setState({
@@ -1896,7 +1928,12 @@ class Component extends DCLogic {
       if (a === b || a.includes(b) || b.includes(a)) return true;
       const ta = a.split(' '), tb = new Set(b.split(' '));
       const common = ta.filter(t => tb.has(t)).length;
-      return common / Math.max(ta.length, tb.size) >= 0.6;
+      if (common / Math.max(ta.length, tb.size) >= 0.6) return true;
+      // Spelling slips ("Nicolway" vs "Nicoleway"): every word of the shorter
+      // name (2+ words) found in the longer one, allowing a 5-letter prefix match.
+      const [sh, lg] = ta.length <= tb.size ? [ta, [...tb]] : [[...tb], ta];
+      const same = (x, y) => x === y || (x.length >= 5 && y.length >= 5 && x.slice(0, 5) === y.slice(0, 5));
+      return sh.length >= 2 && sh.every(x => lg.some(y => same(x, y)));
     };
     const diaryReps = ((s.callDiary && s.callDiary.reps) || []).filter(r =>
       (!selectedSet || !['attendance', 'blitz'].includes(active) || selectedSet.has(r.rep)) &&
@@ -1911,24 +1948,41 @@ class Component extends DCLogic {
     const dyMonthDefault = blitzYm === 'All' ? 'All' : ymLabel(blitzYm);
     const dyMonthSel = s.dyMonth || dyMonthDefault;
     const inBlitzScope = (iso) => blitzYm === 'All' || iso.slice(0, 7) === blitzYm;
+    // WhatsApp photo visits (r[8] === 'WhatsApp') always count as completed
+    // calls: matched to a planned store when one fits, otherwise added as a
+    // planned + completed call for that day so the rate never passes 100%.
+    const isWa = (r) => r[8] === 'WhatsApp';
     const visitsByRepDate = {};
     attFiltered.forEach(r => {
       const k = r[0] + '|' + toISO(r[1]);
-      (visitsByRepDate[k] = visitsByRepDate[k] || []).push(diaryKey(r[7]));
+      (visitsByRepDate[k] = visitsByRepDate[k] || []).push({ k: diaryKey(r[7]), wa: isWa(r) });
     });
     const dayAgg = {};
+    const diaryDayKeys = new Set();
+    const dayOk = (iso) => !(cf.dateFrom || cf.dateTo) || inRange(iso, cf.dateFrom, cf.dateTo);
     diaryReps.forEach(rep => rep.days.forEach(day => {
-      if (!inRange(day.date, cf.dateFrom, cf.dateTo) && (cf.dateFrom || cf.dateTo)) return;
+      if (!dayOk(day.date)) return;
+      diaryDayKeys.add(rep.rep + '|' + day.date);
       const a = dayAgg[day.date] = dayAgg[day.date] || { planned: 0, completed: 0, unplanned: 0 };
       const planned = day.stores.map(diaryKey);
       const visits = (visitsByRepDate[rep.rep + '|' + day.date] || []).slice();
       a.planned += planned.length;
       planned.forEach(p => {
-        const i = visits.findIndex(v => diaryMatch(p, v));
+        const i = visits.findIndex(v => diaryMatch(p, v.k));
         if (i >= 0) { a.completed++; visits.splice(i, 1); }
       });
-      a.unplanned += visits.length;
+      visits.forEach(v => { if (v.wa) { a.planned++; a.completed++; } else a.unplanned++; });
     }));
+    const diaryRepNames = new Set(diaryReps.map(r => r.rep));
+    Object.entries(visitsByRepDate).forEach(([k, visits]) => {
+      if (diaryDayKeys.has(k)) return;
+      const [repName, iso] = k.split('|');
+      if (!diaryRepNames.has(repName) || !iso || !dayOk(iso)) return;
+      const n = visits.filter(v => v.wa).length;
+      if (!n) return;
+      const a = dayAgg[iso] = dayAgg[iso] || { planned: 0, completed: 0, unplanned: 0 };
+      a.planned += n; a.completed += n;
+    });
     const diaryAll = Object.keys(dayAgg).sort((x, y) => ((x > todayIso) - (y > todayIso)) || (x > todayIso ? x.localeCompare(y) : y.localeCompare(x))).filter(dt => dayAgg[dt].planned || dayAgg[dt].unplanned).map(dt => {
       const v = dayAgg[dt];
       const future = dt > todayIso;
@@ -1955,23 +2009,37 @@ class Component extends DCLogic {
     // Per-rep diary vs all attendance (unfiltered) for the Blitz Call Diary tab.
     // Off-diary = visits to date that don't match a planned store that day.
     const repVisitsByDate = {}, repVisitTotals = {};
+    // Per-rep figures follow the Blitz Month filter AND the From/To Day filter,
+    // so a single day, a week or a month can be checked on its own.
+    const bcf = s.crossFilterValues.blitz || {};
+    const inBlitzDays = (iso) => !(bcf.blitzDateFrom || bcf.blitzDateTo) || inRange(iso, bcf.blitzDateFrom, bcf.blitzDateTo);
     d.attendance.forEach(r => {
       const iso = toISO(r[1]);
-      if (!iso || iso > todayIso || !inBlitzScope(iso)) return;
-      (repVisitsByDate[r[0] + '|' + iso] = repVisitsByDate[r[0] + '|' + iso] || []).push(diaryKey(r[7]));
+      if (!iso || iso > todayIso || !inBlitzScope(iso) || !inBlitzDays(iso)) return;
+      (repVisitsByDate[r[0] + '|' + iso] = repVisitsByDate[r[0] + '|' + iso] || []).push({ k: diaryKey(r[7]), wa: isWa(r) });
       repVisitTotals[r[0]] = (repVisitTotals[r[0]] || 0) + 1;
     });
     const repDiaryStats = {};
     ((s.callDiary && s.callDiary.reps) || []).forEach(rep => {
       const st = repDiaryStats[rep.rep] = { planned: 0, completed: 0, visits: repVisitTotals[rep.rep] || 0, off: 0 };
+      const daysSeen = new Set();
       rep.days.forEach(day => {
-        if (day.date > todayIso || !inBlitzScope(day.date)) return;
+        if (day.date > todayIso || !inBlitzScope(day.date) || !inBlitzDays(day.date)) return;
+        daysSeen.add(day.date);
         const visits = (repVisitsByDate[rep.rep + '|' + day.date] || []).slice();
         st.planned += day.stores.length;
         day.stores.map(diaryKey).forEach(p => {
-          const i = visits.findIndex(v => diaryMatch(p, v));
+          const i = visits.findIndex(v => diaryMatch(p, v.k));
           if (i >= 0) { st.completed++; visits.splice(i, 1); }
         });
+        visits.forEach(v => { if (v.wa) { st.planned++; st.completed++; } });
+      });
+      // WhatsApp visits on days with no diary entry still count as completed calls.
+      Object.entries(repVisitsByDate).forEach(([k, visits]) => {
+        const [repName, iso] = k.split('|');
+        if (repName !== rep.rep || daysSeen.has(iso)) return;
+        const n = visits.filter(v => v.wa).length;
+        st.planned += n; st.completed += n;
       });
       st.off = Math.max(0, st.visits - st.completed);
     });
@@ -2540,8 +2608,8 @@ class Component extends DCLogic {
       crossFilters = [
         { label: 'Visit Channel (in detail below)', value: cf.blitzDetailChannel || 'All', options: blitzDetailChannelOptions, onChange: (e) => this.setCrossFilter('blitz', 'blitzDetailChannel', e.target.value) },
         { label: 'Month', value: cf.blitzMonth || curYm, options: [...new Set([...blitzDetailMonthOptions, curYm])], onChange: (e) => { this.setState({ dyMonth: null, dyPage: 0 }); this.setCrossFilter('blitz', 'blitzMonth', e.target.value); } },
-        { label: 'From Day (in detail below)', value: cf.blitzDateFrom || '', options: null, isDate: true, min: blitzMinDate, max: blitzMaxDate, onChange: (e) => this.setCrossFilter('blitz', 'blitzDateFrom', e.target.value) },
-        { label: 'To Day (in detail below)', value: cf.blitzDateTo || '', options: null, isDate: true, min: blitzMinDate, max: blitzMaxDate, onChange: (e) => this.setCrossFilter('blitz', 'blitzDateTo', e.target.value) },
+        { label: 'From Day', value: cf.blitzDateFrom || '', options: null, isDate: true, min: blitzMinDate, max: blitzMaxDate, onChange: (e) => this.setCrossFilter('blitz', 'blitzDateFrom', e.target.value) },
+        { label: 'To Day', value: cf.blitzDateTo || '', options: null, isDate: true, min: blitzMinDate, max: blitzMaxDate, onChange: (e) => this.setCrossFilter('blitz', 'blitzDateTo', e.target.value) },
         { label: 'Late Check-in (>8am)', value: cf.blitzLateCheckin || 'All', options: ['All', 'Yes'], onChange: (e) => this.setCrossFilter('blitz', 'blitzLateCheckin', e.target.value) },
         { label: 'Late Check-out (>17:00)', value: cf.blitzLateCheckout || 'All', options: ['All', 'Yes'], onChange: (e) => this.setCrossFilter('blitz', 'blitzLateCheckout', e.target.value) },
         { label: 'Far From Store (>1km)', value: cf.blitzLocationDrift || 'All', options: ['All', 'Yes'], onChange: (e) => this.setCrossFilter('blitz', 'blitzLocationDrift', e.target.value) },
