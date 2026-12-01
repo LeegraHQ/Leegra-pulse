@@ -16,6 +16,7 @@
 // tenants with a published report page are served (PUBLIC_REPORT_TENANTS).
 
 const { getLiveVisits, getStores, getUsers, getPhoto } = require('./_lib/records');
+const zlib = require('zlib');
 
 const PUBLIC_REPORT_TENANTS = {
   'PH-201': { supplier: 'Philips', survey: 'Pulse App Check-in' },
@@ -253,10 +254,10 @@ async function handle(event) {
   attendance.sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0));
   feedback.sort((a, b) => (a[8] < b[8] ? 1 : a[8] > b[8] ? -1 : 0));
 
-  return {
-    statusCode: 200,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-    body: JSON.stringify({
+  // The feed outgrew Netlify's 6 MB function response limit, so it is sent
+  // gzip-compressed (the browser unpacks it automatically). JSON rows repeat a
+  // lot, so this is roughly a tenth of the size.
+  const payload = JSON.stringify({
       tenant: tenantCode,
       generatedAt: new Date().toISOString(),
       visitCount: attendance.length,
@@ -267,6 +268,12 @@ async function handle(event) {
       competitorFeedback,
       executionReport,
       executionPhotos,
-    }),
+    });
+  const gz = zlib.gzipSync(Buffer.from(payload), { level: 9 });
+  return {
+    statusCode: 200,
+    headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip', 'Cache-Control': 'no-store' },
+    isBase64Encoded: true,
+    body: gz.toString('base64'),
   };
 }
