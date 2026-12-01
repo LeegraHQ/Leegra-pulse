@@ -831,19 +831,25 @@
           <img src="assets/philips-logo.jpg" alt="Philips" style="width:34px; height:34px; object-fit:contain; border-radius:7px; border:1px solid #E4E9F0;" />
           <div>
             <div style="font-size:16px; font-weight:800; color:#0B1B3A;">Phillips PH Dashboard</div>
-            <div style="font-size:12px; color:#6B7A90;">Sign in with your email and access code</div>
+            <div style="font-size:12px; color:#6B7A90;">{{ loginSubtitle }}</div>
           </div>
         </div>
         <label style="display:flex; flex-direction:column; gap:4px; font-size:11.5px; font-weight:700; color:#5B6B82;">Email
-          <input type="email" autocomplete="email" value="{{ loginEmail }}" onChange="{{ setLoginEmail }}" style="border:1px solid #D3DAE4; border-radius:8px; padding:10px 12px; font-size:14px; color:#0B1B3A;" />
+          <input type="email" autocomplete="email" value="{{ loginEmail }}" onChange="{{ setLoginEmail }}" disabled="{{ loginCodeStep }}" style="border:1px solid #D3DAE4; border-radius:8px; padding:10px 12px; font-size:14px; color:#0B1B3A;" />
         </label>
-        <label style="display:flex; flex-direction:column; gap:4px; font-size:11.5px; font-weight:700; color:#5B6B82;">Access code
-          <input type="password" value="{{ loginCode }}" onChange="{{ setLoginCode }}" style="border:1px solid #D3DAE4; border-radius:8px; padding:10px 12px; font-size:14px; color:#0B1B3A;" />
-        </label>
+        <sc-if value="{{ loginCodeStep }}" hint-placeholder-val="{{ false }}">
+          <div style="font-size:12px; color:#1E8A4C; font-weight:600;">{{ loginSentNote }}</div>
+          <label style="display:flex; flex-direction:column; gap:4px; font-size:11.5px; font-weight:700; color:#5B6B82;">Code
+            <input type="password" inputmode="numeric" autocomplete="one-time-code" value="{{ loginCode }}" onChange="{{ setLoginCode }}" style="border:1px solid #D3DAE4; border-radius:8px; padding:10px 12px; font-size:14px; color:#0B1B3A;" />
+          </label>
+        </sc-if>
         <sc-if value="{{ hasLoginError }}" hint-placeholder-val="{{ false }}">
           <div style="font-size:12px; color:#C0392B; font-weight:600;">{{ loginError }}</div>
         </sc-if>
         <button type="submit" style="background:#0A5EEA; color:#fff; border:none; border-radius:8px; padding:11px; font-size:13.5px; font-weight:700; cursor:pointer;">{{ loginButtonLabel }}</button>
+        <sc-if value="{{ loginCodeStep }}" hint-placeholder-val="{{ false }}">
+          <button type="button" onClick="{{ loginBack }}" style="background:none; border:none; color:#0A5EEA; font-size:12px; font-weight:700; cursor:pointer; padding:0;">Use a different email</button>
+        </sc-if>
       </form>
     </div>
   </sc-if>
@@ -1004,7 +1010,14 @@ class Component extends DCLogic {
     this.liveTimer = setInterval(() => this.loadLiveFeed(), 90000);
     let savedEmail = '', savedCode = '';
     try { savedEmail = localStorage.getItem('philipsViewerEmail') || ''; savedCode = localStorage.getItem('philipsViewerCode') || ''; } catch (e) {}
-    if (savedEmail && savedCode) this.login(savedEmail, savedCode, true);
+    // Already signed in to Leegra Pulse (or to this dashboard before)? Use that.
+    let savedToken = '';
+    try {
+      savedToken = localStorage.getItem('philipsViewerToken') || '';
+      if (!savedToken) { const ps = JSON.parse(localStorage.getItem('lp_session_v1') || 'null'); savedToken = (ps && ps.session && ps.session.token) || ''; }
+    } catch (e) {}
+    if (savedToken) this.loginWithToken(savedToken, true);
+    else if (savedEmail && savedCode) this.login(savedEmail, savedCode, true);
     else this.setState({ askViewer: true });
     this.loadViews();
 
@@ -1424,8 +1437,51 @@ class Component extends DCLogic {
       .catch(() => this.setState({ loginBusy: false, askViewer: true, loginError: 'No connection. Try again.' }));
   }
 
+  // Leegra Pulse sign-in: email -> emailed one-time code (or a personal fixed
+  // code) -> Pulse token. Leegra staff (super users) and Philips client users
+  // get in; anything else falls back to the shared dashboard access code.
+  requestLoginCode(email) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { this.setState({ loginError: 'Enter a valid email address.' }); return; }
+    this.setState({ loginBusy: true, loginError: '' });
+    fetch('/api/auth-request-code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) })
+      .catch(() => null)
+      .then(() => this.setState({ loginBusy: false, loginStep: 'code', loginCode: '' }));
+  }
+
+  verifyLoginCode(email, code) {
+    if (!code) { this.setState({ loginError: 'Enter the code.' }); return; }
+    this.setState({ loginBusy: true, loginError: '' });
+    fetch('/api/auth-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, code, tenant_code: 'PH-201' }) })
+      .then(r => r.json().then(j => ({ ok: r.ok, j })).catch(() => ({ ok: false, j: {} })))
+      .then(({ ok, j }) => {
+        if (ok && j && j.token) return this.loginWithToken(j.token, false);
+        // Not a Pulse code: try it as the dashboard access code.
+        this.login(email, code, false);
+      })
+      .catch(() => this.login(email, code, false));
+  }
+
+  loginWithToken(token, fromSaved) {
+    this.setState({ loginBusy: true, loginError: '' });
+    let logged = false;
+    try { logged = !!sessionStorage.getItem('philipsViewLogged'); } catch (e) {}
+    fetch('/api/report-views', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenant: 'PH-201', token, silent: logged }) })
+      .then(r => r.json().then(j => ({ ok: r.ok, j })))
+      .then(({ ok, j }) => {
+        if (!ok) {
+          try { localStorage.removeItem('philipsViewerToken'); } catch (e) {}
+          this.setState({ loginBusy: false, askViewer: true, loginStep: 'email', loginError: fromSaved ? '' : (j.error || 'Sign in failed.') });
+          return;
+        }
+        try { localStorage.setItem('philipsViewerToken', token); sessionStorage.setItem('philipsViewLogged', j.email); } catch (e) {}
+        this.setState({ loginBusy: false, askViewer: false, viewerName: j.email, loginCode: '', loginStep: 'email' });
+        this.loadViews();
+      })
+      .catch(() => this.setState({ loginBusy: false, askViewer: true, loginError: 'No connection. Try again.' }));
+  }
+
   signOut() {
-    try { localStorage.removeItem('philipsViewerCode'); sessionStorage.removeItem('philipsViewLogged'); } catch (e) {}
+    try { localStorage.removeItem('philipsViewerCode'); localStorage.removeItem('philipsViewerToken'); sessionStorage.removeItem('philipsViewLogged'); } catch (e) {}
     this.setState({ askViewer: true, viewerName: '', loginCode: '', loginError: '' });
   }
 
@@ -1453,7 +1509,8 @@ class Component extends DCLogic {
       fetch('call_diary.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
       fetch('legacy_cadence.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
       fetch('whatsapp_visits.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
-    ]).then(([sidecar, history, callDiary, legacy, whatsapp]) => {
+      fetch('sales_update.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([sidecar, history, callDiary, legacy, whatsapp, salesUpdate]) => {
       this.setState({ callDiary });
       // Philips channel price list (Pricing per channel workbook): fills Philips
       // RRP where a stock row has none. Keyed by channel, then SKU — exact code
@@ -1477,6 +1534,17 @@ class Component extends DCLogic {
       const base = Object.assign({}, EMPTY, sidecar);
       for (const key of Object.keys(sections)) {
         base[key] = [...(base[key] || []), ...sections[key]];
+      }
+      // Latest YTD value sales per store (Philips channel files) + which Blitz
+      // member each store is allocated to. A store in the new files takes its
+      // allocation from them (NOREP = not allocated); others keep the old map.
+      if (salesUpdate && Array.isArray(salesUpdate.salesValue)) {
+        const per = salesUpdate.period;
+        base.salesValue = [...(base.salesValue || []).filter(r => r[0] !== per), ...salesUpdate.salesValue];
+        const map = Object.assign({}, base.storeRepMap || {});
+        for (const r of salesUpdate.salesValue) delete map[r[1]];
+        base.storeRepMap = Object.assign(map, salesUpdate.storeRepMap || {});
+        base.salesLatestPeriod = per;
       }
       // Visits the Blitz team posted in the WhatsApp group (photos + times),
       // loaded from whatsapp_visits.json the same way as app captures.
@@ -2133,14 +2201,21 @@ class Component extends DCLogic {
       const rep = storeRepMap[storeName];
       return rep && REP_NAMES.includes(rep) ? rep : null;
     }
-    let blitzChannelRows = d.salesValue.filter(r => r[0] === 'JUL-YTD');
+    // Period (month or YTD) follows the Month filter; defaults to the latest YTD.
+    const salesPeriodSort = (a, b) => { const o = ['DEC','JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV']; const k = (x) => (/YTD/.test(x) ? 100 : 0) + (o.indexOf(String(x).slice(0, 3)) + 1) * (/YTD/.test(x) ? -1 : 1); return k(a) - k(b); };
+    const salesPeriods = [...new Set(d.salesValue.map(r => r[0]))].filter(Boolean).sort(salesPeriodSort);
+    const latestYtd = d.salesLatestPeriod || salesPeriods.find(p => /YTD/.test(p)) || 'JUL-YTD';
+    const blitzPeriod = cf.period || latestYtd;
+    const blitzPeriodRows = d.salesValue.filter(r => blitzPeriod === 'All months' ? !/YTD/.test(r[0]) : r[0] === blitzPeriod);
+    let blitzChannelRows = blitzPeriodRows;
     const blitzChannelSelected = cf.channel;
     const blitzStoreSelected = cf.store;
     const blitzRepSelected = cf.rep;
     if (blitzChannelSelected && blitzChannelSelected !== 'All') blitzChannelRows = blitzChannelRows.filter(r => r[2] === blitzChannelSelected);
     if (blitzStoreSelected && blitzStoreSelected !== 'All') blitzChannelRows = blitzChannelRows.filter(r => r[1] === blitzStoreSelected);
-    const blitzChannelOptions = ['All', ...new Set(d.salesValue.filter(r => r[0] === 'JUL-YTD').map(r => r[2]))].filter(Boolean);
-    const blitzStoreOptions = ['All', ...new Set(d.salesValue.filter(r => r[0] === 'JUL-YTD').map(r => r[1]))].filter(Boolean).slice(0, 500);
+    const blitzChannelOptions = ['All', ...new Set(blitzPeriodRows.map(r => r[2]))].filter(Boolean);
+    const blitzStoreOptions = ['All', ...new Set(blitzPeriodRows.filter(r => repForStore(r[1])).map(r => r[1]))].filter(Boolean).sort().slice(0, 800);
+    const blitzPeriodOptions = [...salesPeriods, 'All months'];
     const blitzRepOptions = ['All', ...REP_NAMES];
 
     const repChannelAgg = {};
@@ -2218,15 +2293,22 @@ class Component extends DCLogic {
     if (cf.channel && cf.channel !== 'All') salesFiltered = salesFiltered.filter(r => r[2] === cf.channel);
     const salesStoreQuery = cf.store;
     if (salesStoreQuery) salesFiltered = salesFiltered.filter(r => r[1] === salesStoreQuery);
-    const salesMonths = ['All', ...new Set((isSalesValue ? d.salesValue : d.salesVolume).map(r => r[0]))].filter(Boolean);
-    if (cf.month && cf.month !== 'All') salesFiltered = salesFiltered.filter(r => r[0] === cf.month);
-    // Sales rows have no rep/blitz column, so "Blitz Member" filters by that
-    // rep's region instead (via REP_REGION) — an approximation, not a
-    // store-level assignment, since that link doesn't exist in the source data.
-    const salesBlitzMembers = ['All', ...REP_NAMES];
+    // Month: one period at a time (a month, or a YTD figure). "All months"
+    // adds up the monthly rows only — YTD rows already contain those months,
+    // so adding both would count sales twice. Default: the latest YTD.
+    const salesSrc = isSalesValue ? d.salesValue : d.salesVolume;
+    const salesMonthList = [...new Set(salesSrc.map(r => r[0]))].filter(Boolean).sort(salesPeriodSort);
+    const salesMonths = [...salesMonthList, 'All months'];
+    const salesDefault = (isSalesValue && salesMonthList.includes(latestYtd)) ? latestYtd : (salesMonthList.find(p => /YTD/.test(p)) || 'All months');
+    const salesMonthSel = (cf.month && cf.month !== 'All') ? cf.month : salesDefault;
+    salesFiltered = salesFiltered.filter(r => salesMonthSel === 'All months' ? !/YTD/.test(r[0]) : r[0] === salesMonthSel);
+    // Blitz Member: the stores allocated to that rep (store-level, from the
+    // Philips channel files and the call diaries), not a whole region.
+    const salesBlitzMembers = ['All', 'Allocated to a Blitz member', 'Not allocated', ...REP_NAMES];
     if (cf.blitz && cf.blitz !== 'All') {
-      const blitzRegion = REP_REGION[cf.blitz];
-      if (blitzRegion) salesFiltered = salesFiltered.filter(r => r[3] === blitzRegion);
+      if (cf.blitz === 'Allocated to a Blitz member') salesFiltered = salesFiltered.filter(r => repForStore(r[1]));
+      else if (cf.blitz === 'Not allocated') salesFiltered = salesFiltered.filter(r => !repForStore(r[1]));
+      else salesFiltered = salesFiltered.filter(r => repForStore(r[1]) === cf.blitz);
     }
 
     // ---- YoY by channel (chart) — click a bar to drill into that channel's rows ----
@@ -2234,8 +2316,9 @@ class Component extends DCLogic {
     salesFiltered.forEach(r => {
       const ch = r[2] || 'Unknown';
       if (!channelAgg[ch]) channelAgg[ch] = { prev: 0, curr: 0 };
-      channelAgg[ch].prev += (r[isSalesValue ? 4 : 3] || 0);
-      channelAgg[ch].curr += (r[isSalesValue ? 5 : 4] || 0);
+      // Value and volume rows share one layout: [period, store, channel, region, prev, curr, diff, growth].
+      channelAgg[ch].prev += (+r[4] || 0);
+      channelAgg[ch].curr += (+r[5] || 0);
     });
     const maxChannelVal = Math.max(1, ...Object.values(channelAgg).map(v => Math.max(v.prev, v.curr)));
     const salesByChannel = Object.entries(channelAgg).map(([name, v]) => {
@@ -2254,7 +2337,8 @@ class Component extends DCLogic {
     }).map(row => ({ ...row, wrapStyle: `cursor:pointer; padding:6px; border-radius:8px; background:${row.selected ? '#EEF3FF' : 'transparent'};` }));
 
     const salesRows = salesFiltered.slice(0, 300).map(r => {
-      const [month, store, channel, region, prev, curr, diff, growth] = r;
+      const [month, store, channel, region, prevRaw, currRaw] = r;
+      const prev = +prevRaw || 0, curr = +currRaw || 0, diff = curr - prev, growth = prev ? diff / prev : 0;
       if (isSalesValue) {
         return {
           month, store, channel, region,
@@ -2356,6 +2440,8 @@ class Component extends DCLogic {
     const monthSort = (a, b) => { const k = (x) => { const m = String(x).match(/^(\w+) (\d{4})$/); return m ? m[2] + String(MONTHS_LONG.indexOf(m[1])).padStart(2, '0') : 'z'; }; return k(a) < k(b) ? -1 : 1; };
     const spSources = ['All', ...[...new Set(d.stockPricing.map(r => srcOf(r[21], r[20])))].sort(monthSort)];
     if (cf.source && cf.source !== 'All') stockPricingFiltered = stockPricingFiltered.filter(r => srcOf(r[21], r[20]) === cf.source);
+    if (cf.dateFrom || cf.dateTo) stockPricingFiltered = stockPricingFiltered.filter(r => inRange(toISO(r[20]), cf.dateFrom, cf.dateTo));
+    const spIsoDates = d.stockPricing.map(r => toISO(r[20])).filter(Boolean).sort();
     const mkColTable = (rows, cols, fKey, pKey) => {
       const BL = '(Blank)';
       const val = (r, c) => { const v = c.get(r); return v == null || String(v).trim() === '' ? BL : String(v).trim(); };
@@ -2410,6 +2496,9 @@ class Component extends DCLogic {
     const CF_UNDATED = 'National price check';
     const cfDateOf = (r) => r[15] || CF_UNDATED;
     const cfDates = ['All', ...[...new Set(d.competitorFeedback.map(cfDateOf))].sort((a, b) => (a === CF_UNDATED ? 1 : b === CF_UNDATED ? -1 : b.localeCompare(a)))];
+    const cfMonthOf = (r) => (r[15] ? monthOf(r[15]) : CF_UNDATED);
+    const cfMonths = ['All', ...[...new Set(d.competitorFeedback.map(cfMonthOf))].filter(m => m !== CF_UNDATED).sort(monthSort), ...(d.competitorFeedback.some(r => !r[15]) ? [CF_UNDATED] : [])];
+    if (cf.month && cf.month !== 'All') competitorFiltered = competitorFiltered.filter(r => cfMonthOf(r) === cf.month);
     if (cf.date && cf.date !== 'All') competitorFiltered = competitorFiltered.filter(r => cfDateOf(r) === cf.date);
     if (cf.dateFrom) competitorFiltered = competitorFiltered.filter(r => r[15] && r[15] >= cf.dateFrom);
     if (cf.dateTo) competitorFiltered = competitorFiltered.filter(r => r[15] && r[15] <= cf.dateTo);
@@ -2619,13 +2708,14 @@ class Component extends DCLogic {
         { label: 'Channel', value: cf.channel || 'All', options: blitzChannelOptions, onChange: (e) => this.setCrossFilter('blitzPerformance', 'channel', e.target.value) },
         { label: 'Store', value: cf.store || 'All', options: blitzStoreOptions, onChange: (e) => this.setCrossFilter('blitzPerformance', 'store', e.target.value) },
         { label: 'Blitz Rep', value: cf.rep || 'All', options: blitzRepOptions, onChange: (e) => this.setCrossFilter('blitzPerformance', 'rep', e.target.value) },
+        { label: 'Month / Period', value: blitzPeriod, options: blitzPeriodOptions, onChange: (e) => this.setCrossFilter('blitzPerformance', 'period', e.target.value) },
       ];
     } else if (active === 'salesValue') {
       const stores = ['All', ...new Set(d.salesValue.map(r => r[1]))].filter(Boolean).slice(0, 500);
       crossFilters = [
         { label: 'Region', value: cf.region || 'All', options: salesRegions, onChange: (e) => this.setCrossFilter('salesValue', 'region', e.target.value) },
         { label: 'Channel', value: cf.channel || 'All', options: salesChannels, onChange: (e) => this.setCrossFilter('salesValue', 'channel', e.target.value) },
-        { label: 'Month', value: cf.month || 'All', options: salesMonths, onChange: (e) => this.setCrossFilter('salesValue', 'month', e.target.value) },
+        { label: 'Month', value: salesMonthSel, options: salesMonths, onChange: (e) => this.setCrossFilter('salesValue', 'month', e.target.value) },
         { label: 'Blitz Member', value: cf.blitz || 'All', options: salesBlitzMembers, onChange: (e) => this.setCrossFilter('salesValue', 'blitz', e.target.value) },
         { label: 'Store', value: cf.store || 'All', options: stores, onChange: (e) => this.setCrossFilter('salesValue', 'store', e.target.value === 'All' ? null : e.target.value) },
       ];
@@ -2634,7 +2724,7 @@ class Component extends DCLogic {
       crossFilters = [
         { label: 'Region', value: cf.region || 'All', options: salesRegions, onChange: (e) => this.setCrossFilter('salesVolume', 'region', e.target.value) },
         { label: 'Channel', value: cf.channel || 'All', options: salesChannels, onChange: (e) => this.setCrossFilter('salesVolume', 'channel', e.target.value) },
-        { label: 'Month', value: cf.month || 'All', options: salesMonths, onChange: (e) => this.setCrossFilter('salesVolume', 'month', e.target.value) },
+        { label: 'Month', value: salesMonthSel, options: salesMonths, onChange: (e) => this.setCrossFilter('salesVolume', 'month', e.target.value) },
         { label: 'Blitz Member', value: cf.blitz || 'All', options: salesBlitzMembers, onChange: (e) => this.setCrossFilter('salesVolume', 'blitz', e.target.value) },
         { label: 'Store', value: cf.store || 'All', options: stores, onChange: (e) => this.setCrossFilter('salesVolume', 'store', e.target.value === 'All' ? null : e.target.value) },
       ];
@@ -2652,12 +2742,15 @@ class Component extends DCLogic {
         { label: 'Region', value: cf.region || 'All', options: spRegions, onChange: (e) => this.setCrossFilter('stockPricing', 'region', e.target.value) },
         { label: 'Category', value: cf.category || 'All', options: spCategories, onChange: (e) => this.setCrossFilter('stockPricing', 'category', e.target.value) },
         { label: 'Month', value: cf.source || 'All', options: spSources, onChange: (e) => this.setCrossFilter('stockPricing', 'source', e.target.value) },
+        { label: 'From Day', value: cf.dateFrom || '', options: null, isDate: true, min: spIsoDates[0] || '', max: spIsoDates[spIsoDates.length - 1] || '', onChange: (e) => this.setCrossFilter('stockPricing', 'dateFrom', e.target.value) },
+        { label: 'To Day', value: cf.dateTo || '', options: null, isDate: true, min: spIsoDates[0] || '', max: spIsoDates[spIsoDates.length - 1] || '', onChange: (e) => this.setCrossFilter('stockPricing', 'dateTo', e.target.value) },
       ];
     } else if (active === 'competitorFeedback') {
       crossFilters = [
         { label: 'Channel', value: cf.channel || 'All', options: cfChannels, onChange: (e) => this.setCrossFilter('competitorFeedback', 'channel', e.target.value) },
         { label: 'Region', value: cf.region || 'All', options: cfRegions, onChange: (e) => this.setCrossFilter('competitorFeedback', 'region', e.target.value) },
         { label: 'Category', value: cf.category || 'All', options: cfCategories, onChange: (e) => this.setCrossFilter('competitorFeedback', 'category', e.target.value) },
+        { label: 'Month', value: cf.month || 'All', options: cfMonths, onChange: (e) => this.setCrossFilter('competitorFeedback', 'month', e.target.value) },
         { label: 'Date', value: cf.date || 'All', options: cfDates, onChange: (e) => this.setCrossFilter('competitorFeedback', 'date', e.target.value) },
       ];
     } else if (active === 'executionReport') {
@@ -2699,10 +2792,14 @@ class Component extends DCLogic {
         { label: 'Channels', value: fmtNum(blitzByChannelChart.length), delta: '', deltaStyle: '' },
       ];
     } else if (active === 'salesValue' || active === 'salesVolume') {
-      const totalPrev = salesFiltered.reduce((a, r) => a + (r[isSalesValue ? 4 : 3] || 0), 0);
-      const totalCurr = salesFiltered.reduce((a, r) => a + (r[isSalesValue ? 5 : 4] || 0), 0);
+      const totalPrev = salesFiltered.reduce((a, r) => a + (+r[4] || 0), 0);
+      const totalCurr = salesFiltered.reduce((a, r) => a + (+r[5] || 0), 0);
       const growth = totalPrev ? (totalCurr - totalPrev) / totalPrev : 0;
+      const salesStores = new Set(salesFiltered.map(r => r[1])).size;
+      const allocStores = new Set(salesFiltered.filter(r => repForStore(r[1])).map(r => r[1])).size;
       kpis = [
+        { label: 'Period', value: salesMonthSel === 'All months' ? 'All months' : salesMonthSel, delta: salesStores + ' stores · ' + allocStores + ' allocated to Blitz', deltaStyle: 'font-size:11px; color:#5E6B80; margin-top:4px;' },
+        { label: isSalesValue ? 'YoY Value Diff' : 'YoY Units Diff', value: (totalCurr - totalPrev >= 0 ? '+' : '') + (isSalesValue ? fmtR(totalCurr - totalPrev) : fmtNum(totalCurr - totalPrev)), delta: '', deltaStyle: '' },
         { label: isSalesValue ? 'Current Yr Value' : 'Current Yr Units', value: isSalesValue ? fmtR(totalCurr) : fmtNum(totalCurr), delta: '', deltaStyle: '' },
         { label: isSalesValue ? 'Previous Yr Value' : 'Previous Yr Units', value: isSalesValue ? fmtR(totalPrev) : fmtNum(totalPrev), delta: '', deltaStyle: '' },
         { label: 'YoY Growth', value: (growth >= 0 ? '+' : '') + fmtPct(growth), delta: '', deltaStyle: `font-size:11.5px; font-weight:700; color:${growth >= 0 ? '#1E8A4C' : '#C0392B'}; margin-top:4px;` },
@@ -2851,10 +2948,18 @@ class Component extends DCLogic {
       loginCode: s.loginCode || '',
       setLoginEmail: (e) => this.setState({ loginEmail: e.target.value }),
       setLoginCode: (e) => this.setState({ loginCode: e.target.value }),
-      submitLogin: (e) => { e.preventDefault(); if (!s.loginBusy) this.login(String(s.loginEmail || '').trim(), String(s.loginCode || '').trim(), false); },
+      submitLogin: (e) => {
+        e.preventDefault(); if (s.loginBusy) return;
+        const em = String(s.loginEmail || '').trim(), cd = String(s.loginCode || '').trim();
+        if (s.loginStep !== 'code') this.requestLoginCode(em); else this.verifyLoginCode(em, cd);
+      },
+      loginCodeStep: s.loginStep === 'code',
+      loginBack: () => this.setState({ loginStep: 'email', loginCode: '', loginError: '' }),
+      loginSubtitle: s.loginStep === 'code' ? 'Enter the code to open the dashboard' : 'Sign in with your email — we email you a code',
+      loginSentNote: 'If ' + (s.loginEmail || 'this email') + ' has a Leegra Pulse login, a code is on its way. You can also use your personal code or the dashboard access code.',
       hasLoginError: !!s.loginError,
       loginError: s.loginError || '',
-      loginButtonLabel: s.loginBusy ? 'Checking…' : 'Open dashboard',
+      loginButtonLabel: s.loginBusy ? 'Checking…' : (s.loginStep === 'code' ? 'Open dashboard' : 'Continue'),
       hasViewer: !!s.viewerName && !s.askViewer,
       viewerName: s.viewerName || '',
       signOut: () => this.signOut(),

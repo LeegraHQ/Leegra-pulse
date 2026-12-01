@@ -1,9 +1,12 @@
 // POST /api/report-views  { tenant, email, code }  → checks the access code, logs one dashboard open
+// POST /api/report-views  { tenant, token }        → a Leegra Pulse sign-in token instead of the code:
+//      Leegra staff (any client) and that client's own users get in
 // GET  /api/report-views?tenant=PH-201            → { total, people: [ { name, count, last } ] }  (name = email)
 // Access code: set PH_DASHBOARD_CODE in Netlify → Environment variables (falls back to the default below).
 // Append-only: one blob per view in Netlify Blobs.
 
 const { blobsStore } = require('./_lib/records');
+const jwt = require('./_lib/jwt');
 
 const TENANTS = ['PH-201'];
 const CODE = () => String(process.env.PH_DASHBOARD_CODE || 'PHILIPS2026').trim().toUpperCase();
@@ -36,11 +39,19 @@ exports.handler = async (event) => {
   let body;
   try { body = JSON.parse(event.body || '{}'); } catch { return json(400, { error: 'Invalid JSON' }); }
   const tenant = String(body.tenant || 'PH-201').trim().toUpperCase();
-  const email = String(body.email || '').trim().toLowerCase().slice(0, 120);
-  const code = String(body.code || '').trim().toUpperCase();
   if (!TENANTS.includes(tenant)) return json(400, { error: 'Unknown tenant' });
-  if (!EMAIL_RE.test(email)) return json(400, { error: 'Enter a valid email address.' });
-  if (code !== CODE()) return json(401, { error: 'That access code is not right.' });
+  let email;
+  if (body.token) {
+    const claims = jwt.verify(String(body.token));
+    const allowed = claims && (String(claims.role || '').startsWith('leegra_') || claims.tenantCode === tenant);
+    if (!allowed) return json(401, { error: 'Please sign in again.' });
+    email = String(claims.email || '').trim().toLowerCase().slice(0, 120) || 'leegra';
+  } else {
+    email = String(body.email || '').trim().toLowerCase().slice(0, 120);
+    const code = String(body.code || '').trim().toUpperCase();
+    if (!EMAIL_RE.test(email)) return json(400, { error: 'Enter a valid email address.' });
+    if (code !== CODE()) return json(401, { error: 'That code is not right. Use the newest code from your email.' });
+  }
 
   if (!body.silent) {
     const at = new Date().toISOString();
