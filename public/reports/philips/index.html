@@ -65,6 +65,8 @@
         <button onClick="{{ exportPdf }}" style="display:flex; align-items:center; gap:8px; background:#132A57; color:#fff; border:1px solid rgba(255,255,255,0.12); border-radius:8px; padding:9px 12px; font-size:12.5px; font-weight:600; cursor:pointer;">
           <span>⬇</span> Export to PDF
         </button>
+      </sc-if>
+      <sc-if value="{{ isSuperUser }}" hint-placeholder-val="{{ false }}">
         <label style="display:flex; align-items:center; gap:8px; background:#132A57; color:#fff; border:1px solid rgba(255,255,255,0.12); border-radius:8px; padding:9px 12px; font-size:12.5px; font-weight:600; cursor:pointer;" style-hover="background:#1B3A72;">
           <span>⬆</span> Import Excel / CSV
           <input type="file" accept=".xlsx,.xls,.xlsm,.csv" onChange="{{ importExcel }}" style="display:none;" />
@@ -1019,7 +1021,6 @@ class Component extends DCLogic {
     if (savedToken) this.loginWithToken(savedToken, true);
     else if (savedEmail && savedCode) this.login(savedEmail, savedCode, true);
     else this.setState({ askViewer: true });
-    this.loadViews();
 
     const demoFiles = [
       'Checkers Boksburg Gauteng Enver de Bruyn.jpeg',
@@ -1431,8 +1432,8 @@ class Component extends DCLogic {
           localStorage.setItem('philipsViewerCode', code);
           sessionStorage.setItem('philipsViewLogged', j.email);
         } catch (e) {}
-        this.setState({ loginBusy: false, askViewer: false, viewerName: j.email, loginCode: '' });
-        this.loadViews();
+        this.setState({ loginBusy: false, askViewer: false, viewerName: j.email, viewerRole: j.role || 'viewer', loginCode: '' });
+        setTimeout(() => this.loadViews(), 0);
       })
       .catch(() => this.setState({ loginBusy: false, askViewer: true, loginError: 'No connection. Try again.' }));
   }
@@ -1474,8 +1475,8 @@ class Component extends DCLogic {
           return;
         }
         try { localStorage.setItem('philipsViewerToken', token); sessionStorage.setItem('philipsViewLogged', j.email); } catch (e) {}
-        this.setState({ loginBusy: false, askViewer: false, viewerName: j.email, loginCode: '', loginStep: 'email' });
-        this.loadViews();
+        this.setState({ loginBusy: false, askViewer: false, viewerName: j.email, viewerRole: j.role || 'viewer', loginCode: '', loginStep: 'email' });
+        setTimeout(() => this.loadViews(), 0);
       })
       .catch(() => this.setState({ loginBusy: false, askViewer: true, loginError: 'No connection. Try again.' }));
   }
@@ -1486,7 +1487,11 @@ class Component extends DCLogic {
   }
 
   loadViews() {
-    fetch('/api/report-views?tenant=PH-201')
+    // Dashboard views are for the Leegra super user only (server checks too).
+    if (this.state.viewerRole !== 'leegra_super_admin') return;
+    let token = '';
+    try { token = localStorage.getItem('philipsViewerToken') || ''; } catch (e) {}
+    fetch('/api/report-views?tenant=PH-201', { headers: { Authorization: 'Bearer ' + token } })
       .then(r => (r.ok ? r.json() : null))
       .then(j => { if (j) this.setState({ viewStats: j.people || [], viewTotal: j.total || 0 }); })
       .catch(() => {});
@@ -1716,7 +1721,10 @@ class Component extends DCLogic {
     d.stockPricing = d.stockPricing || [];
     d.competitorFeedback = d.competitorFeedback || [];
     d.executionReport = d.executionReport || [];
-    const active = s.activeSection;
+    // Weekly Feedback Report and Adhoc Tasks are for the Leegra super user only.
+    const isSuperUser = s.viewerRole === 'leegra_super_admin';
+    const SUPER_ONLY_SECTIONS = ['feedback', 'stock'];
+    const active = (!isSuperUser && SUPER_ONLY_SECTIONS.includes(s.activeSection)) ? 'attendance' : s.activeSection;
 
     // ---- counts for sidebar badges ----
     const counts = {
@@ -1733,7 +1741,7 @@ class Component extends DCLogic {
       stock: d.stock.length,
     };
 
-    const sections = SECTION_DEFS.map(def => {
+    const sections = SECTION_DEFS.filter(def => isSuperUser || !SUPER_ONLY_SECTIONS.includes(def.key)).map(def => {
       const isActive = def.key === active;
       return {
         key: def.key,
@@ -2886,6 +2894,7 @@ class Component extends DCLogic {
       isBlitz: active === 'blitz',
       isBlitzPerformance: active === 'blitzPerformance',
       isAdminUnlocked: !!s.adminUnlocked,
+      isSuperUser,
       isStockPricing: active === 'stockPricing',
       isCompetitorFeedback: active === 'competitorFeedback',
       isExecutionReport: active === 'executionReport',
