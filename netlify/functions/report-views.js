@@ -42,7 +42,8 @@ exports.handler = async (event) => {
     if (!TENANTS.includes(tenant)) return json(404, { error: 'Unknown tenant' });
     // Who opened the dashboard: Leegra super user only.
     const viewer = jwt.fromAuthHeader(event);
-    if (!viewer || viewer.role !== 'leegra_super_admin') return json(403, { error: 'Super user only' });
+    const VIEWS_ALLOWED = ['chris@leegra.co.za', 'gordon@leegra.co.za'];
+    if (!viewer || !(viewer.role === 'leegra_super_admin' || VIEWS_ALLOWED.includes(String(viewer.email || '').toLowerCase()))) return json(403, { error: 'Chris and Gordon only' });
     try {
       const store = blobsStore(`report-views-${tenant}`);
       const { blobs } = await store.list();
@@ -52,7 +53,8 @@ exports.handler = async (event) => {
       const RESET = { 'chris@leegra.co.za': '2026-12-18T07:00:00.000Z' };
       rows.forEach(r => {
         if (RESET[r.email] && String(r.at) < RESET[r.email]) return;
-        const key = r.email || r.name || 'unknown';
+        // Chris: admin-code sign-ins are listed separately from his own email-code sign-ins.
+        const key = (r.email === 'chris@leegra.co.za' && r.via === 'admin code') ? 'admin:chris@leegra.co.za' : (r.email || r.name || 'unknown');
         const p = by[key] || (by[key] = { name: key, count: 0, last: null, shared: 0 });
         p.count += 1;
         if (r.via === 'shared code') p.shared = (p.shared || 0) + 1;
@@ -65,7 +67,9 @@ exports.handler = async (event) => {
       // Left out of the list for now.
       const HIDDEN = String(process.env.DASHBOARD_HIDDEN_USERS || 'nikki@leegra.co.za,gordon@leegra.co.za,status-check@leegra.co.za').split(',').map(e => e.trim().toLowerCase());
       for (const h of HIDDEN) delete by[h];
-      if (by['chris@leegra.co.za']) by['chris@leegra.co.za'].label = 'Admin (Chris)';
+      if (!by['admin:chris@leegra.co.za']) by['admin:chris@leegra.co.za'] = { name: 'admin:chris@leegra.co.za', count: 0, last: null };
+      by['admin:chris@leegra.co.za'].label = 'Admin (Chris, admin code)';
+      if (by['chris@leegra.co.za']) by['chris@leegra.co.za'].label = 'chris@leegra.co.za (email code)';
       // Failed sign-ins and connection errors, newest first (proof of what happened).
       let problems = [];
       try {
@@ -115,7 +119,7 @@ exports.handler = async (event) => {
     const at = new Date().toISOString();
     const id = `${at.replace(/[:.]/g, '-')}-${Math.random().toString(36).slice(2, 8)}`;
     const ua = String(event.headers?.['user-agent'] || '').slice(0, 200);
-    await blobsStore(`report-views-${tenant}`).setJSON(id, { id, email, at, ua, via: body.token ? 'personal code' : 'shared code' });
+    await blobsStore(`report-views-${tenant}`).setJSON(id, { id, email, at, ua, via: body.token ? (['admin code', 'email code', 'personal code'].includes(body.via) ? body.via : 'personal code') : 'shared code' });
   }
   return json(200, { ok: true, email, role });
 };

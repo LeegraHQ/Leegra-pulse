@@ -71,6 +71,8 @@
           <span>⬆</span> Import Excel / CSV
           <input type="file" accept=".xlsx,.xls,.xlsm,.csv" onChange="{{ importExcel }}" style="display:none;" />
         </label>
+      </sc-if>
+      <sc-if value="{{ canSeeViews }}" hint-placeholder-val="{{ false }}">
         <div style="background:#132A57; border:1px solid rgba(255,255,255,0.12); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:6px;">
           <details><summary style="cursor:pointer; color:#8EA3C7; font-size:10.5px; font-weight:700; letter-spacing:0.8px; text-transform:uppercase; list-style:revert;">Dashboard views (last sign-in) · {{ viewTotal }}</summary><div style="display:flex; flex-direction:column; gap:6px; margin-top:6px;">
           <sc-for list="{{ viewStats }}" as="v" hint-placeholder-count="4">
@@ -95,6 +97,11 @@
           <details style="margin-top:8px; border-top:1px solid rgba(255,255,255,0.1); padding-top:8px;"><summary style="cursor:pointer; color:#8EA3C7; font-size:10.5px; font-weight:700; letter-spacing:0.8px; text-transform:uppercase; list-style:revert;">Fixes done</summary><div style="display:flex; flex-direction:column; gap:7px; margin-top:6px;">
             <sc-for list="{{ fixLog }}" as="f" hint-placeholder-count="4">
               <div style="font-size:11px; line-height:1.35;"><span style="color:#5E7AA8;">{{ f.when }}</span><br><span style="color:#fff; font-weight:600;">{{ f.what }}</span><br><span style="color:#C6F135;">✓ {{ f.fix }}</span></div>
+            </sc-for>
+          </div></details>
+          <details style="margin-top:8px; border-top:1px solid rgba(255,255,255,0.1); padding-top:8px;"><summary style="cursor:pointer; color:#8EA3C7; font-size:10.5px; font-weight:700; letter-spacing:0.8px; text-transform:uppercase; list-style:revert;">Dashboard updates</summary><div style="display:flex; flex-direction:column; gap:7px; margin-top:6px;">
+            <sc-for list="{{ updateLog }}" as="u" hint-placeholder-count="4">
+              <div style="font-size:11px; line-height:1.35;"><span style="color:#5E7AA8;">{{ u.when }}</span><br><span style="color:#fff;">{{ u.what }}</span></div>
             </sc-for>
           </div></details>
         </div>
@@ -1548,18 +1555,21 @@ class Component extends DCLogic {
     fetch('/api/auth-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, code, tenant_code: 'PH-201' }) })
       .then(r => r.json().then(j => ({ ok: r.ok, j })).catch(() => ({ ok: false, j: {} })))
       .then(({ ok, j }) => {
-        if (ok && j && j.token) return this.loginWithToken(j.token, false);
+        if (ok && j && j.token) {
+          const via = /^leegra_/.test(j.role || '') ? (/^\d{6}$/.test(code) ? 'email code' : 'admin code') : 'personal code';
+          return this.loginWithToken(j.token, false, via);
+        }
         // Not a Pulse code: try it as the dashboard access code.
         this.login(email, code, false);
       })
       .catch(() => this.login(email, code, false));
   }
 
-  loginWithToken(token, fromSaved) {
+  loginWithToken(token, fromSaved, via) {
     this.setState({ loginBusy: true, loginError: '' });
     let logged = false;
     try { logged = !!sessionStorage.getItem('philipsViewLogged'); } catch (e) {}
-    fetch('/api/report-views', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenant: 'PH-201', token, silent: logged }) })
+    fetch('/api/report-views', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenant: 'PH-201', token, silent: logged, via: via || '' }) })
       .then(r => r.json().then(j => ({ ok: r.ok, j })))
       .then(({ ok, j }) => {
         if (!ok) {
@@ -1586,7 +1596,7 @@ class Component extends DCLogic {
 
   loadViews() {
     // Dashboard views are for the Leegra super user only (server checks too).
-    if (this.state.viewerRole !== 'leegra_super_admin') return;
+    if (!(this.state.viewerRole === 'leegra_super_admin' || /^(chris|gordon)@leegra\.co\.za$/i.test(this.state.viewerName || ''))) return;
     let token = '';
     try { token = localStorage.getItem('philipsViewerToken') || ''; } catch (e) {}
     fetch('/api/report-views?tenant=PH-201', { headers: { Authorization: 'Bearer ' + token } })
@@ -3086,6 +3096,7 @@ class Component extends DCLogic {
       isBlitzPerformance: active === 'blitzPerformance',
       isAdminUnlocked: !!s.adminUnlocked,
       isSuperUser,
+      canSeeViews: isSuperUser || /^(chris|gordon)@leegra\.co\.za$/i.test(s.viewerName || ''),
       isStockPricing: active === 'stockPricing',
       isCompetitorFeedback: active === 'competitorFeedback',
       isExecutionReport: active === 'executionReport',
@@ -3167,6 +3178,18 @@ class Component extends DCLogic {
       viewTotal: s.viewTotal || 0,
       viewProblems: (s.viewProblems || []).slice(0, 25).map(p => ({ who: p.email, what: p.problem, when: new Date(p.at).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })),
       viewProblemCount: (s.viewProblems || []).length,
+      updateLog: [
+        { when: '18 Dec 2026', what: 'Lindani December call diary loaded; his WhatsApp visits matched (25)' },
+        { when: '18 Dec 2026', what: 'WhatsApp group export of 18 Dec: 283 visits, 1,110 photos loaded as check-ins' },
+        { when: '18 Dec 2026', what: 'Time & Attendance: on-diary %, by day / by Blitz member, summary graphs' },
+        { when: '18 Dec 2026', what: 'Blitz Call Diary: all cards follow the date range' },
+        { when: '18 Dec 2026', what: 'Blitz Performance: summary by channel / region with graphs, region filter' },
+        { when: '18 Dec 2026', what: 'Stock Count, Competitor, Execution: incomplete rows marked "Redo visit"' },
+        { when: '18 Dec 2026', what: 'Sign-in tracking: problems log, last sign-in, email alerts' },
+        { when: '1 Dec 2026', what: 'December diaries (7 reps) loaded; previous diary stores kept for off-diary calls' },
+        { when: '1 Dec 2026', what: 'Sales Value / Volume calculations corrected; new YTD sales + store allocation' },
+        { when: '1 Dec 2026', what: 'New filters: Blitz Performance month, Stock Count day, Competitor month' },
+      ],
       fixLog: [
         { when: '24 Nov 2026', what: 'Leegra login email code not sending', fix: 'Email settings corrected; codes sending again' },
         { when: '1 Dec 2026', what: 'Philips dashboard sign-in showed "No connection" (since 5 Nov)', fix: 'Missing sign-in check uploaded; tested working 1 Dec' },
@@ -3177,7 +3200,7 @@ class Component extends DCLogic {
       appLogins: [...(s.appLogins || [])].sort((a, b) => String(b.lastLoginAt || '').localeCompare(String(a.lastLoginAt || ''))).map(u => ({ who: u.email, last: u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Never signed in', style: 'color:' + (u.lastLoginAt ? '#C6F135' : '#F2C14E') + '; font-size:10.5px; white-space:nowrap;' })),
       hasAppLogins: (s.appLogins || []).length > 0,
       viewNoProblems: !(s.viewProblems || []).length,
-      viewStats: (s.viewStats || []).filter(v => !/^(nikki|gordon|status-check)@leegra\.co\.za$/i.test(v.name)).map(v => ({ name: v.label || v.name, count: v.count, via: v.shared ? v.shared + ' with shared code' : '', last: v.last ? new Date(v.last).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Never signed in' })),
+      viewStats: (s.viewStats || []).filter(v => !/^(nikki|status-check)@leegra\.co\.za$/i.test(v.name)).map(v => ({ name: v.label || v.name, count: v.count, via: v.shared ? v.shared + ' with shared code' : '', last: v.last ? new Date(v.last).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Never signed in' })),
       hasExecutionRows: executionRows.length > 0,
       executionFilteredCount: executionFiltered.length,
       spT, exT,
