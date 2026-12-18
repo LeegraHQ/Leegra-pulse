@@ -15,10 +15,19 @@ exports.handler = async (event) => {
   const [pack, off, len] = hit;
   const host = (event.headers && (event.headers['x-forwarded-host'] || event.headers.host)) || '';
   const base = process.env.URL || (host ? 'https://' + host : '');
-  const url = `${base}/reports/philips/whatsapp-packs/pack-${pack}.bin`;
+  // The pack is on the site, or (if it was uploaded inside an Upload-N-photos
+  // folder) in the public GitHub repo. Try each until one answers.
+  const GH = 'https://raw.githubusercontent.com/LeegraHQ/Leegra-pulse/main/';
+  const tail = `public/reports/philips/whatsapp-packs/pack-${pack}.bin`;
+  // Upload-N folders first: the site's own pack-1..8 are the older photo set.
+  const urls = [...[1, 2, 3, 4].map(n => `${GH}Upload-${n}-photos/${tail}`), GH + tail, `${base}/reports/philips/whatsapp-packs/pack-${pack}.bin`];
   try {
-    const r = await fetch(url, { headers: { Range: `bytes=${off}-${off + len - 1}` } });
-    if (!r.ok) return { statusCode: 502, body: 'Photo pack unavailable' };
+    let r = null;
+    for (const url of urls) {
+      const t = await fetch(url, { headers: { Range: `bytes=${off}-${off + len - 1}` } }).catch(() => null);
+      if (t && t.ok) { r = t; break; }
+    }
+    if (!r) return { statusCode: 502, body: 'Photo pack unavailable' };
     let buf = Buffer.from(await r.arrayBuffer());
     // A server that ignores Range sends the whole pack: cut the photo out.
     if (r.status === 200 && buf.length > len) buf = buf.subarray(off, off + len);

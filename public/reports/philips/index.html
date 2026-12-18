@@ -80,6 +80,11 @@
               <span style="color:#C6F135; font-weight:700; min-width:22px; text-align:right;">{{ v.count }}</span>
             </div>
           </sc-for>
+          <div style="display:flex; justify-content:space-between; color:#8EA3C7; font-size:10.5px; font-weight:700; letter-spacing:0.8px; text-transform:uppercase; margin-top:8px; border-top:1px solid rgba(255,255,255,0.1); padding-top:8px;"><span>Sign-in problems</span><span>{{ viewProblemCount }}</span></div>
+          <sc-if value="{{ viewNoProblems }}" hint-placeholder-val="{{ true }}"><div style="color:#C6F135; font-size:11.5px;">None recorded. Sign-in is working.</div></sc-if>
+          <sc-for list="{{ viewProblems }}" as="p" hint-placeholder-count="2">
+            <div style="font-size:11px; line-height:1.35;"><span style="color:#fff; font-weight:600;">{{ p.who }}</span> <span style="color:#5E7AA8;">{{ p.when }}</span><br><span style="color:#F2C14E;">{{ p.what }}</span></div>
+          </sc-for>
         </div>
       </sc-if>
       <sc-if value="{{ hasViewer }}" hint-placeholder-val="{{ false }}">
@@ -308,6 +313,9 @@
               <select value="{{ dyMonthValue }}" onChange="{{ dyOnMonth }}" aria-label="Filter month" style="{{ dyMonthStyle }}">
                 <sc-for list="{{ dyMonthOptions }}" as="o" hint-placeholder-count="3"><option value="{{ o.v }}">{{ o.label }}</option></sc-for>
               </select>
+              <select value="{{ dyViewValue }}" onChange="{{ dyOnView }}" aria-label="Show by day or by Blitz member" style="{{ dyViewStyle }}">
+                <sc-for list="{{ dyViewOptions }}" as="o" hint-placeholder-count="2"><option value="{{ o.v }}">{{ o.label }}</option></sc-for>
+              </select>
               <select value="{{ dyStatusValue }}" onChange="{{ dyOnStatus }}" aria-label="Filter completion" style="{{ dyStatusStyle }}">
                 <sc-for list="{{ dyStatusOptions }}" as="o" hint-placeholder-count="3"><option value="{{ o.v }}">{{ o.label }}</option></sc-for>
               </select>
@@ -317,12 +325,12 @@
             </div>
             <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
               <thead><tr style="background:#F8FAFC;">
-                <th style="{{ thStyle }}">Date</th><th style="{{ thStyleRight }}">Planned</th><th style="{{ thStyleRight }}">Completed</th><th style="{{ thStyleRight }}">Unplanned visits</th><th style="{{ thStyleRight }}">Off-diary %</th><th style="{{ thStyle }}">Completion</th>
+                <th style="{{ thStyle }}">{{ dyFirstCol }}</th><th style="{{ thStyleRight }}">Planned</th><th style="{{ thStyleRight }}">Completed</th><th style="{{ thStyleRight }}">Unplanned visits</th><th style="{{ thStyleRight }}">Off-diary %</th><th style="{{ thStyleRight }}">On-diary %</th><th style="{{ thStyle }}">Completion vs plan</th>
               </tr></thead>
               <tbody>
                 <sc-for list="{{ diaryDaily }}" as="row" hint-placeholder-count="10">
                   <tr style="{{ row.rowStyle }}">
-                    <td style="{{ tdStyle }}">{{ row.date }}</td><td style="{{ tdStyleRight }}">{{ row.planned }}</td><td style="{{ tdStyleRight }}">{{ row.completed }}</td><td style="{{ tdStyleRight }}">{{ row.unplanned }}</td><td style="{{ tdStyleRight }}">{{ row.offPct }}</td>
+                    <td style="{{ tdStyle }}">{{ row.date }}</td><td style="{{ tdStyleRight }}">{{ row.planned }}</td><td style="{{ tdStyleRight }}">{{ row.completed }}</td><td style="{{ tdStyleRight }}">{{ row.unplanned }}</td><td style="{{ tdStyleRight }}">{{ row.offPct }}</td><td style="{{ tdStyleRight }}">{{ row.onPct }}</td>
                     <td style="padding:10px 14px; min-width:160px;">
                       <div style="display:flex; align-items:center; gap:8px;">
                         <div style="flex:1; height:8px; background:#EEF1F6; border-radius:5px; overflow:hidden;"><div style="{{ row.barStyle }}"></div></div>
@@ -346,6 +354,47 @@
             </div>
           </div>
             <div style="padding:10px 16px; font-size:11px; color:#8592A6; border-top:1px solid #F1F3F7;">Latest day first. Planned = stores in each Blitz member's call diary for that date (activations and meetings excluded). May – September uses each member's Week 1–4 rotation diary applied to every month; October uses the dated October diaries; Mzwakhe uses the National Trainer diary. Completed = attendance check-ins at a planned store on the same day. Off-diary % = visits that day not at a planned store, as a share of all visits. January – September visits come from the attendance report export (check-in/out times, matched to stores by store ID). Follows the Blitz member, region and date filters.</div>
+          </div>
+        <div style="background:#fff; border:1px solid #E4E9F0; border-radius:14px; padding:16px; margin-bottom:16px;">
+            <div style="font-size:13px; font-weight:700; color:#0B1B3A; margin-bottom:12px;">Summary · {{ diaryTotals.scope }}</div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-bottom:16px;">
+              <div style="background:#F8FAFC; border-radius:10px; padding:10px 12px;"><div style="font-size:10.5px; color:#5E6B80; font-weight:700; text-transform:uppercase;">Planned</div><div style="font-size:20px; font-weight:800; color:#0B1B3A;">{{ dySummary.planned }}</div></div>
+              <div style="background:#F8FAFC; border-radius:10px; padding:10px 12px;"><div style="font-size:10.5px; color:#5E6B80; font-weight:700; text-transform:uppercase;">Completed</div><div style="font-size:20px; font-weight:800; color:#0B1B3A;">{{ dySummary.completed }}</div></div>
+              <div style="background:#F8FAFC; border-radius:10px; padding:10px 12px;"><div style="font-size:10.5px; color:#5E6B80; font-weight:700; text-transform:uppercase;">Completion vs plan</div><div style="font-size:20px; font-weight:800; color:#0A5EEA;">{{ dySummary.rate }}</div></div>
+              <div style="background:#F8FAFC; border-radius:10px; padding:10px 12px;"><div style="font-size:10.5px; color:#5E6B80; font-weight:700; text-transform:uppercase;">On-diary %</div><div style="font-size:20px; font-weight:800; color:#1E8A4C;">{{ dySummary.onPct }}</div></div>
+              <div style="background:#F8FAFC; border-radius:10px; padding:10px 12px;"><div style="font-size:10.5px; color:#5E6B80; font-weight:700; text-transform:uppercase;">Off-diary %</div><div style="font-size:20px; font-weight:800; color:#B8860B;">{{ dySummary.offPct }}</div><div style="font-size:11px; color:#5E6B80;">{{ dySummary.unplanned }} unplanned visits</div></div>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:18px;">
+              <div>
+                <div style="font-size:12px; font-weight:700; color:#0B1B3A; margin-bottom:8px;">Completion vs plan by Blitz member</div>
+                <sc-for list="{{ dyRepChart }}" as="r" hint-placeholder-count="5">
+                  <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:11.5px;">
+                    <span style="width:140px; color:#3A4658; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ r.name }}</span>
+                    <div style="flex:1; background:#EEF1F6; border-radius:4px;"><div style="{{ r.rateBar }}"></div></div>
+                    <span style="width:52px; text-align:right; font-weight:700;">{{ r.rate }}</span>
+                  </div>
+                </sc-for>
+              </div>
+              <div>
+                <div style="font-size:12px; font-weight:700; color:#0B1B3A; margin-bottom:8px;">On-diary vs off-diary visits by Blitz member <span style="font-weight:500; color:#5E6B80;">(green = on diary)</span></div>
+                <sc-for list="{{ dyRepChart }}" as="r" hint-placeholder-count="5">
+                  <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:11.5px;">
+                    <span style="width:140px; color:#3A4658; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ r.name }}</span>
+                    <div style="flex:1; height:12px; background:#F2C14E; border-radius:4px; overflow:hidden;"><div style="{{ r.onBar }}"></div></div>
+                    <span style="width:52px; text-align:right; font-weight:700;">{{ r.onPct }}</span>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+            <sc-if value="{{ dyHasDayChart }}" hint-placeholder-val="{{ false }}">
+              <div style="font-size:12px; font-weight:700; color:#0B1B3A; margin:16px 0 8px;">Completion vs plan per day</div>
+              <div style="display:flex; align-items:flex-end; gap:3px; height:140px; border-bottom:1px solid #E4E9F0;">
+                <sc-for list="{{ dyDayChart }}" as="c" hint-placeholder-count="10">
+                  <div title="{{ c.label }}: {{ c.rate }}" style="flex:1; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; min-width:6px;"><div style="{{ c.colStyle }}"></div></div>
+                </sc-for>
+              </div>
+              <div style="display:flex; justify-content:space-between; font-size:10.5px; color:#8592A6; margin-top:4px;"><span>Earlier</span><span>Hover a bar for the day and %</span><span>Latest</span></div>
+            </sc-if>
           </div>
         </sc-if>
 
@@ -510,6 +559,38 @@
             </table>
           </div>
         </sc-if>
+        <sc-if value="{{ bpHasSummary }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#fff; border:1px solid #E4E9F0; border-radius:14px; padding:16px 18px; margin-top:16px;">
+            <div style="font-size:13px; font-weight:700; color:#0B1B3A; margin-bottom:2px;">Summary by {{ bpSumTitle }} · {{ bpPeriodLabel }}</div>
+            <div style="font-size:10.5px; color:#8592A6; margin-bottom:12px;">Stores allocated to Blitz members only. Change "Summary by" in the filters to switch between channel and region. Grey = previous year, blue = current year.</div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:18px;">
+              <table style="width:100%; border-collapse:collapse; font-size:12px;">
+                <thead><tr style="background:#F8FAFC;">
+                  <th style="text-align:left; padding:8px; color:#8592A6; font-size:10.5px; text-transform:uppercase;">{{ bpSumTitle }}</th>
+                  <th style="text-align:right; padding:8px; color:#8592A6; font-size:10.5px; text-transform:uppercase;">Stores</th>
+                  <th style="text-align:right; padding:8px; color:#8592A6; font-size:10.5px; text-transform:uppercase;">Current</th>
+                  <th style="text-align:right; padding:8px; color:#8592A6; font-size:10.5px; text-transform:uppercase;">Previous</th>
+                  <th style="text-align:right; padding:8px; color:#8592A6; font-size:10.5px; text-transform:uppercase;">Share</th>
+                  <th style="text-align:right; padding:8px; color:#8592A6; font-size:10.5px; text-transform:uppercase;">YoY</th>
+                </tr></thead>
+                <tbody>
+                  <sc-for list="{{ bpSummaryRows }}" as="r" hint-placeholder-count="5">
+                    <tr style="border-top:1px solid #F1F3F7;"><td style="padding:7px 8px; font-weight:700; color:#0B1B3A;">{{ r.name }}</td><td style="padding:7px 8px; text-align:right;">{{ r.stores }}</td><td style="padding:7px 8px; text-align:right;">{{ r.curr }}</td><td style="padding:7px 8px; text-align:right;">{{ r.prev }}</td><td style="padding:7px 8px; text-align:right;">{{ r.share }}</td><td style="{{ r.growthStyle }}">{{ r.growth }}</td></tr>
+                  </sc-for>
+                  <tr style="border-top:2px solid #E4E9F0; font-weight:800;"><td style="padding:8px;">Total</td><td style="padding:8px; text-align:right;">{{ bpSummaryTotal.stores }}</td><td style="padding:8px; text-align:right;">{{ bpSummaryTotal.curr }}</td><td style="padding:8px; text-align:right;">{{ bpSummaryTotal.prev }}</td><td style="padding:8px; text-align:right;">100%</td><td style="padding:8px; text-align:right;">{{ bpSummaryTotal.growth }}</td></tr>
+                </tbody>
+              </table>
+              <div>
+                <sc-for list="{{ bpSummaryRows }}" as="r" hint-placeholder-count="5">
+                  <div style="margin-bottom:10px;">
+                    <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:3px;"><span style="font-weight:700; color:#0B1B3A;">{{ r.name }}</span><span style="{{ r.growthStyle }}">{{ r.growth }}</span></div>
+                    <div style="{{ r.prevBar }}"></div><div style="{{ r.currBar }}"></div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </div>
+        </sc-if>
       </sc-if>
 
       <!-- SECTION: Stock Count & Pricing (new weekly cadence, separate slicer) -->
@@ -533,8 +614,8 @@
             </tr></thead>
             <tbody>
               <sc-for list="{{ stockPricingRows }}" as="row" hint-placeholder-count="8">
-                <tr style="border-top:1px solid #F1F3F7;">
-                  <td style="{{ tdStyle }}">{{ row.date }}</td><td style="{{ tdStyle }}"><span style="{{ row.sourceStyle }}">{{ row.source }}</span></td><td style="{{ tdStyle }}">{{ row.blitz }}</td><td style="{{ tdStyle }}">{{ row.channel }}</td><td style="{{ tdStyle }}">{{ row.storeName }}</td><td style="{{ tdStyle }}">{{ row.region }}</td><td style="{{ tdStyle }}">{{ row.category }}</td><td style="{{ tdStyle }}">{{ row.sku }}</td><td style="{{ tdStyle }}">{{ row.availability }}</td><td style="{{ tdStyleRight }}">{{ row.philipsRRP }}</td><td style="{{ tdStyleRight }}">{{ row.storeRRP }}</td><td style="{{ tdStyleRight }}">{{ row.promoPrice }}</td><td style="{{ tdStyle }}">{{ row.onPromo }}</td><td style="{{ tdStyle }}">{{ row.skuStatus }}</td><td style="{{ tdStyle }}">{{ row.listed }}</td><td style="{{ tdStyleRight }}">{{ row.mdq }}</td><td style="{{ tdStyleRight }}">{{ row.totalSoh }}</td><td style="{{ tdStyleRight }}">{{ row.qtyOnShelf }}</td><td style="{{ tdStyleRight }}">{{ row.boxDamages }}</td><td style="{{ tdStyleRight }}">{{ row.returned }}</td><td style="{{ tdStyle }}">{{ row.additionalStock }}</td>
+                <tr style="{{ row.rowStyle }}">
+                  <td style="{{ tdStyle }}">{{ row.date }}<sc-if value="{{ row.needsRedo }}" hint-placeholder-val="{{ false }}"><br><span style="{{ row.redoBadge }}">{{ row.redoText }}</span></sc-if></td><td style="{{ tdStyle }}"><span style="{{ row.sourceStyle }}">{{ row.source }}</span></td><td style="{{ tdStyle }}">{{ row.blitz }}</td><td style="{{ tdStyle }}">{{ row.channel }}</td><td style="{{ tdStyle }}">{{ row.storeName }}</td><td style="{{ tdStyle }}">{{ row.region }}</td><td style="{{ tdStyle }}">{{ row.category }}</td><td style="{{ tdStyle }}">{{ row.sku }}</td><td style="{{ tdStyle }}">{{ row.availability }}</td><td style="{{ tdStyleRight }}">{{ row.philipsRRP }}</td><td style="{{ tdStyleRight }}">{{ row.storeRRP }}</td><td style="{{ tdStyleRight }}">{{ row.promoPrice }}</td><td style="{{ tdStyle }}">{{ row.onPromo }}</td><td style="{{ tdStyle }}">{{ row.skuStatus }}</td><td style="{{ tdStyle }}">{{ row.listed }}</td><td style="{{ tdStyleRight }}">{{ row.mdq }}</td><td style="{{ tdStyleRight }}">{{ row.totalSoh }}</td><td style="{{ tdStyleRight }}">{{ row.qtyOnShelf }}</td><td style="{{ tdStyleRight }}">{{ row.boxDamages }}</td><td style="{{ tdStyleRight }}">{{ row.returned }}</td><td style="{{ tdStyle }}">{{ row.additionalStock }}</td>
                 </tr>
               </sc-for>
             </tbody>
@@ -578,8 +659,8 @@
             </tr></thead>
             <tbody>
               <sc-for list="{{ competitorRows }}" as="row" hint-placeholder-count="8">
-                <tr style="border-top:1px solid #F1F3F7;">
-                  <td style="padding:10px 12px; white-space:nowrap; color:#4A5872;">{{ row.date }}</td><td style="padding:10px 12px; min-width:160px; color:#0B1B3A;">{{ row.storeName }}</td><td style="padding:10px 12px; white-space:nowrap; color:#4A5872;">{{ row.blitz }}</td><td style="padding:10px 12px; white-space:nowrap; color:#0B1B3A; font-weight:600;">{{ row.channel }}</td><td style="padding:10px 12px; white-space:nowrap; color:#4A5872;">{{ row.category }}</td><td style="padding:10px 12px; white-space:nowrap; color:#0A5EEA; font-weight:700;">{{ row.philipsSku }}</td><td style="padding:10px 12px; white-space:nowrap; text-align:right; font-weight:700; color:#0B1B3A;">{{ row.philipsPrice }}</td><td style="padding:10px 12px; white-space:nowrap; color:#0B1B3A;">{{ row.competitor }}</td><td style="padding:10px 12px; min-width:220px; color:#0B1B3A;">{{ row.competitorSku }}</td><td style="padding:10px 12px; white-space:nowrap; color:#8592A6;">{{ row.skuStatus }}</td><td style="padding:10px 12px; white-space:nowrap; text-align:right; font-weight:700; color:#0B1B3A;">{{ row.competitorPrice }}</td><td style="padding:10px 12px; white-space:nowrap; text-align:right;"><span style="{{ row.gapStyle }}">{{ row.gap }}</span></td>
+                <tr style="{{ row.rowStyle }}">
+                  <td style="padding:10px 12px; white-space:nowrap; color:#4A5872;">{{ row.date }}<sc-if value="{{ row.needsRedo }}" hint-placeholder-val="{{ false }}"><br><span style="{{ row.redoBadge }}">{{ row.redoText }}</span></sc-if></td><td style="padding:10px 12px; min-width:160px; color:#0B1B3A;">{{ row.storeName }}</td><td style="padding:10px 12px; white-space:nowrap; color:#4A5872;">{{ row.blitz }}</td><td style="padding:10px 12px; white-space:nowrap; color:#0B1B3A; font-weight:600;">{{ row.channel }}</td><td style="padding:10px 12px; white-space:nowrap; color:#4A5872;">{{ row.category }}</td><td style="padding:10px 12px; white-space:nowrap; color:#0A5EEA; font-weight:700;">{{ row.philipsSku }}</td><td style="padding:10px 12px; white-space:nowrap; text-align:right; font-weight:700; color:#0B1B3A;">{{ row.philipsPrice }}</td><td style="padding:10px 12px; white-space:nowrap; color:#0B1B3A;">{{ row.competitor }}</td><td style="padding:10px 12px; min-width:220px; color:#0B1B3A;">{{ row.competitorSku }}</td><td style="padding:10px 12px; white-space:nowrap; color:#8592A6;">{{ row.skuStatus }}</td><td style="padding:10px 12px; white-space:nowrap; text-align:right; font-weight:700; color:#0B1B3A;">{{ row.competitorPrice }}</td><td style="padding:10px 12px; white-space:nowrap; text-align:right;"><span style="{{ row.gapStyle }}">{{ row.gap }}</span></td>
                 </tr>
               </sc-for>
             </tbody>
@@ -720,8 +801,8 @@
             </tr></thead>
             <tbody>
               <sc-for list="{{ executionRows }}" as="row" hint-placeholder-count="8">
-                <tr style="border-top:1px solid #F1F3F7;">
-                  <td style="{{ tdStyle }}">{{ row.date }}</td><td style="{{ tdStyle }}"><span style="{{ row.sourceStyle }}">{{ row.source }}</span></td><td style="{{ tdStyle }}">{{ row.blitz }}</td><td style="{{ tdStyle }}">{{ row.channel }}</td><td style="{{ tdStyle }}">{{ row.storeName }}</td><td style="{{ tdStyle }}">{{ row.region }}</td><td style="{{ tdStyle }}">{{ row.category }}</td><td style="{{ tdStyle }}">{{ row.displayArea }}</td><td style="{{ tdStyle }}">{{ row.result }}</td><td style="{{ tdStyle }}">{{ row.sku }}</td>
+                <tr style="{{ row.rowStyle }}">
+                  <td style="{{ tdStyle }}">{{ row.date }}<sc-if value="{{ row.needsRedo }}" hint-placeholder-val="{{ false }}"><br><span style="{{ row.redoBadge }}">{{ row.redoText }}</span></sc-if></td><td style="{{ tdStyle }}"><span style="{{ row.sourceStyle }}">{{ row.source }}</span></td><td style="{{ tdStyle }}">{{ row.blitz }}</td><td style="{{ tdStyle }}">{{ row.channel }}</td><td style="{{ tdStyle }}">{{ row.storeName }}</td><td style="{{ tdStyle }}">{{ row.region }}</td><td style="{{ tdStyle }}">{{ row.category }}</td><td style="{{ tdStyle }}">{{ row.displayArea }}</td><td style="{{ tdStyle }}">{{ row.result }}</td><td style="{{ tdStyle }}">{{ row.sku }}</td>
                 </tr>
               </sc-for>
             </tbody>
@@ -1435,7 +1516,7 @@ class Component extends DCLogic {
         this.setState({ loginBusy: false, askViewer: false, viewerName: j.email, viewerRole: j.role || 'viewer', loginCode: '' });
         setTimeout(() => this.loadViews(), 0);
       })
-      .catch(() => this.setState({ loginBusy: false, askViewer: true, loginError: 'No connection. Try again.' }));
+      .catch((err) => { this.reportProblem(this.state.loginEmail, 'No connection (' + String((err && err.message) || err).slice(0, 80) + ')'); this.setState({ loginBusy: false, askViewer: true, loginError: 'No connection. Try again.' }); });
   }
 
   // Leegra Pulse sign-in: email -> emailed one-time code (or a personal fixed
@@ -1478,12 +1559,17 @@ class Component extends DCLogic {
         this.setState({ loginBusy: false, askViewer: false, viewerName: j.email, viewerRole: j.role || 'viewer', loginCode: '', loginStep: 'email' });
         setTimeout(() => this.loadViews(), 0);
       })
-      .catch(() => this.setState({ loginBusy: false, askViewer: true, loginError: 'No connection. Try again.' }));
+      .catch((err) => { this.reportProblem(this.state.loginEmail, 'No connection (' + String((err && err.message) || err).slice(0, 80) + ')'); this.setState({ loginBusy: false, askViewer: true, loginError: 'No connection. Try again.' }); });
   }
 
   signOut() {
     try { localStorage.removeItem('philipsViewerCode'); localStorage.removeItem('philipsViewerToken'); sessionStorage.removeItem('philipsViewLogged'); } catch (e) {}
     this.setState({ askViewer: true, viewerName: '', loginCode: '', loginError: '' });
+  }
+
+  reportProblem(email, problem) {
+    // Best effort: if the network is really down this can't arrive either.
+    try { fetch('/api/report-views', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenant: 'PH-201', email: email || '', problem }) }).catch(() => {}); } catch (e) {}
   }
 
   loadViews() {
@@ -1493,7 +1579,7 @@ class Component extends DCLogic {
     try { token = localStorage.getItem('philipsViewerToken') || ''; } catch (e) {}
     fetch('/api/report-views?tenant=PH-201', { headers: { Authorization: 'Bearer ' + token } })
       .then(r => (r.ok ? r.json() : null))
-      .then(j => { if (j) this.setState({ viewStats: j.people || [], viewTotal: j.total || 0 }); })
+      .then(j => { if (j) this.setState({ viewStats: j.people || [], viewTotal: j.total || 0, viewProblems: j.problems || [], viewCheckedAt: j.checkedAt || '' }); })
       .catch(() => {});
   }
 
@@ -1950,7 +2036,7 @@ class Component extends DCLogic {
     if (cf.spent && cf.spent !== 'All') attFiltered = attFiltered.filter(r => inBucket(r[4], SPENT_BUCKETS, cf.spent));
     // Flags used both for the red-highlight rule and the trends drill-down below.
     const isLateCheckout = (r) => timeToMin(r[3]) > timeToMin('18:00');
-    const isShortVisit = (r) => timeToMin(r[4]) < 15;
+    const isShortVisit = (r) => r[8] !== 'WhatsApp' && ( timeToMin(r[4]) < 15);
     const staffAgg = {};
     attFiltered.forEach(r => {
       const name = r[0];
@@ -2034,6 +2120,10 @@ class Component extends DCLogic {
       (visitsByRepDate[k] = visitsByRepDate[k] || []).push({ k: diaryKey(r[7]), wa: isWa(r) });
     });
     const dayAgg = {};
+    // Same calls, per Blitz member (past days in the chosen month only).
+    const dyRepAgg = {};
+    const repInScope = (iso) => iso <= todayIso && (dyMonthSel === 'All' || ymLabel(iso.slice(0, 7)) === dyMonthSel);
+    const bumpRep = (name, iso, k, n) => { if (!repInScope(iso)) return; const r = dyRepAgg[name] = dyRepAgg[name] || { planned: 0, completed: 0, unplanned: 0 }; r[k] += n; };
     const diaryDayKeys = new Set();
     const dayOk = (iso) => !(cf.dateFrom || cf.dateTo) || inRange(iso, cf.dateFrom, cf.dateTo);
     diaryReps.forEach(rep => rep.days.forEach(day => {
@@ -2042,12 +2132,12 @@ class Component extends DCLogic {
       const a = dayAgg[day.date] = dayAgg[day.date] || { planned: 0, completed: 0, unplanned: 0 };
       const planned = day.stores.map(diaryKey);
       const visits = (visitsByRepDate[rep.rep + '|' + day.date] || []).slice();
-      a.planned += planned.length;
+      a.planned += planned.length; bumpRep(rep.rep, day.date, 'planned', planned.length);
       planned.forEach(p => {
         const i = visits.findIndex(v => diaryMatch(p, v.k));
-        if (i >= 0) { a.completed++; visits.splice(i, 1); }
+        if (i >= 0) { a.completed++; bumpRep(rep.rep, day.date, 'completed', 1); visits.splice(i, 1); }
       });
-      visits.forEach(v => { if (v.wa) { a.planned++; a.completed++; } else a.unplanned++; });
+      visits.forEach(v => { if (v.wa) { a.planned++; a.completed++; bumpRep(rep.rep, day.date, 'planned', 1); bumpRep(rep.rep, day.date, 'completed', 1); } else { a.unplanned++; bumpRep(rep.rep, day.date, 'unplanned', 1); } });
     }));
     const diaryRepNames = new Set(diaryReps.map(r => r.rep));
     Object.entries(visitsByRepDate).forEach(([k, visits]) => {
@@ -2057,7 +2147,7 @@ class Component extends DCLogic {
       const n = visits.filter(v => v.wa).length;
       if (!n) return;
       const a = dayAgg[iso] = dayAgg[iso] || { planned: 0, completed: 0, unplanned: 0 };
-      a.planned += n; a.completed += n;
+      a.planned += n; a.completed += n; bumpRep(repName, iso, 'planned', n); bumpRep(repName, iso, 'completed', n);
     });
     const diaryAll = Object.keys(dayAgg).sort((x, y) => ((x > todayIso) - (y > todayIso)) || (x > todayIso ? x.localeCompare(y) : y.localeCompare(x))).filter(dt => dayAgg[dt].planned || dayAgg[dt].unplanned).map(dt => {
       const v = dayAgg[dt];
@@ -2068,6 +2158,7 @@ class Component extends DCLogic {
         date: new Date(y, m - 1, dd).toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' }),
         planned: v.planned, completed: future ? '—' : v.completed, unplanned: future ? '—' : v.unplanned,
         offPct: future || !(v.completed + v.unplanned) ? '—' : fmtPct(v.unplanned / (v.completed + v.unplanned)),
+        onPct: future || !(v.completed + v.unplanned) ? '—' : fmtPct(v.completed / (v.completed + v.unplanned)),
         rate: future ? 'Upcoming' : fmtPct(rate),
         _month: new Date(y, m - 1, 1).toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' }),
         _status: future ? 'Upcoming' : !v.planned ? 'No calls planned' : rate >= 1 ? 'Fully completed' : v.completed > 0 ? 'Partly completed' : 'Not completed',
@@ -2227,6 +2318,9 @@ class Component extends DCLogic {
     const blitzRepOptions = ['All', ...REP_NAMES];
 
     const repChannelAgg = {};
+    const bpRegionAgg = {}, bpChannelSum = {};
+    if (cf.region && cf.region !== 'All') blitzChannelRows = blitzChannelRows.filter(r => r[3] === cf.region);
+    const blitzRegionOptions = ['All', ...new Set(blitzPeriodRows.map(r => r[3]))].filter(Boolean);
     blitzChannelRows.forEach(r => {
       const rep = repForStore(r[1]);
       if (!rep) return;
@@ -2237,7 +2331,26 @@ class Component extends DCLogic {
       repChannelAgg[key].prev += (r[4] || 0);
       repChannelAgg[key].curr += (r[5] || 0);
       repChannelAgg[key].stores += 1;
+      for (const [agg, k] of [[bpRegionAgg, r[3] || 'Unknown'], [bpChannelSum, r[2] || 'Unknown']]) {
+        const a = agg[k] = agg[k] || { prev: 0, curr: 0, stores: 0, reps: new Set() };
+        a.prev += (+r[4] || 0); a.curr += (+r[5] || 0); a.stores += 1; a.reps.add(rep);
+      }
     });
+    // Summary by channel or by region (follows every filter above).
+    const bpSumBy = cf.bpSumBy || 'channel';
+    const bpSumSrc = bpSumBy === 'region' ? bpRegionAgg : bpChannelSum;
+    const bpSumMax = Math.max(1, ...Object.values(bpSumSrc).map(v => Math.max(v.curr, v.prev)));
+    const bpSumTotal = Object.values(bpSumSrc).reduce((a, v) => ({ prev: a.prev + v.prev, curr: a.curr + v.curr, stores: a.stores + v.stores }), { prev: 0, curr: 0, stores: 0 });
+    const bpSummaryRows = Object.entries(bpSumSrc).sort((a, b) => b[1].curr - a[1].curr).map(([name, v]) => {
+      const g = v.prev ? (v.curr - v.prev) / v.prev : 0;
+      return { name, stores: fmtNum(v.stores), reps: v.reps.size, curr: fmtR(v.curr), prev: fmtR(v.prev), diff: (v.curr - v.prev >= 0 ? '+' : '') + fmtR(v.curr - v.prev),
+        share: bpSumTotal.curr ? fmtPct(v.curr / bpSumTotal.curr) : '—', growth: (g >= 0 ? '+' : '') + fmtPct(g),
+        growthStyle: `padding:7px 8px; text-align:right; font-weight:700; color:${g >= 0 ? '#1E8A4C' : '#C0392B'};`,
+        prevBar: `height:10px; width:${(v.prev / bpSumMax * 100).toFixed(1)}%; background:#C9D6EA; border-radius:3px;`,
+        currBar: `height:10px; width:${(v.curr / bpSumMax * 100).toFixed(1)}%; background:${BLUE}; border-radius:3px; margin-top:3px;` };
+    });
+    const bpTotG = bpSumTotal.prev ? (bpSumTotal.curr - bpSumTotal.prev) / bpSumTotal.prev : 0;
+    const bpSummaryTotal = { stores: fmtNum(bpSumTotal.stores), curr: fmtR(bpSumTotal.curr), prev: fmtR(bpSumTotal.prev), diff: (bpSumTotal.curr - bpSumTotal.prev >= 0 ? '+' : '') + fmtR(bpSumTotal.curr - bpSumTotal.prev), growth: (bpTotG >= 0 ? '+' : '') + fmtPct(bpTotG) };
     const blitzPerformanceByChannel = Object.values(repChannelAgg).sort((a, b) => b.curr - a.curr).map(v => {
       const growth = v.prev ? (v.curr - v.prev) / v.prev : 0;
       return {
@@ -2479,7 +2592,29 @@ class Component extends DCLogic {
     const SP_COLS = [['date', 'Date', r => r[20], 1], ['month', 'Month', r => srcOf(r[21], r[20]), 1], ['blitz', 'Blitz', r => r[0]], ['channel', 'Channel', r => r[1]], ['store', 'Store', r => r[3]], ['region', 'Region', r => r[4]], ['category', 'Category', r => r[5]], ['sku', 'SKU', r => r[6], 1], ['avail', 'Available', r => r[22]], ['prrp', 'Philips RRP', r => r[7], 0, 1], ['srrp', 'Store RRP', r => r[8], 0, 1], ['promo', 'Promo Price', r => r[9], 0, 1], ['onpromo', 'On Promo', r => r[10]], ['status', 'SKU Status', r => r[11]], ['listed', 'Listed', r => r[12]], ['mdq', 'MDQ', r => r[14]], ['soh', 'Total SOH', r => r[15]], ['shelf', 'On Shelf', r => r[16]], ['dmg', 'Damages', r => r[17]], ['ret', 'Returns', r => r[18]], ['restock', 'Restock?', r => r[19]]].map(([k, label, get, text, money]) => ({ k, label, get, text: !!text, money: !!money }));
     const spT = mkColTable(stockPricingFiltered, SP_COLS, 'spCol', 'spPage');
     stockPricingFiltered = spT.filtered;
+    // ---- Incomplete captures: from October 2026 (Pulse app era) a row with
+    // missing information is shown in yellow and must be redone at the next visit.
+    const REDO_FROM = '2026-10-01';
+    const blankV = (v) => v == null || String(v).trim() === '' || String(v).trim() === '—';
+    const redoStyle = 'border-top:1px solid #F1F3F7; background:#FFF6CC;';
+    const redoBadge = 'display:inline-block; margin-top:3px; font-size:10px; font-weight:800; color:#8A6A00; background:#FFE58A; border-radius:999px; padding:1px 7px; white-space:normal;';
+    const spMissing = (r) => { if (!(toISO(r[20]) >= REDO_FROM)) return [];
+      const m = []; const need = [[3, 'store'], [6, 'SKU'], [8, 'store RRP'], [11, 'SKU status'], [12, 'listed'], [15, 'total SOH'], [16, 'qty on shelf']];
+      need.forEach(([i, l]) => { if (blankV(r[i])) m.push(l); });
+      if (blankV(r[7]) && !(this.philipsPriceFor && this.philipsPriceFor(r[1], r[6]) != null)) m.push('Philips RRP');
+      return m; };
+    const cfMissing = (r) => { if (!r[15] || !(toISO(r[15]) >= REDO_FROM)) return [];
+      const m = []; [[3, 'store'], [6, 'competitor'], [7, 'competitor SKU'], [9, 'competitor price'], [13, 'Philips SKU'], [14, 'Philips price']].forEach(([i, l]) => { if (blankV(r[i])) m.push(l); });
+      return m; };
+    const exMissing = (r) => { if (!(toISO(r[10]) >= REDO_FROM)) return [];
+      const m = []; [[3, 'store'], [5, 'category'], [7, 'display area'], [8, 'SKU']].forEach(([i, l]) => { if (blankV(r[i])) m.push(l); });
+      if (blankV(r[6])) m.push('before photo'); if (blankV(r[9])) m.push('after photo');
+      if (!blankV(r[8]) && this.philipsPriceFor && this.philipsPriceFor(r[1], r[8]) == null) m.push('SKU not on the Philips price list');
+      return m; };
+    const redoInfo = (m) => (m.length ? { needsRedo: true, redoText: 'Redo visit: missing ' + m.join(', '), rowStyle: redoStyle, redoBadge } : { needsRedo: false, redoText: '', rowStyle: 'border-top:1px solid #F1F3F7;', redoBadge });
+    const spRedoCount = stockPricingFiltered.filter(r => spMissing(r).length).length;
     const stockPricingRows = spT.pageRows.map(r => ({
+      ...redoInfo(spMissing(r)),
       blitz: r[0], channel: r[1], storeCode: r[2], storeName: r[3], region: r[4], category: r[5], sku: r[6],
       philipsRRP: r[7] != null ? fmtR(r[7]) : (this.philipsPriceFor && this.philipsPriceFor(r[1], r[6]) != null ? fmtR(this.philipsPriceFor(r[1], r[6])) : '—'), storeRRP: r[8] != null ? fmtR(r[8]) : '—', promoPrice: r[9] != null ? fmtR(r[9]) : '—',
       onPromo: r[10] || '—', skuStatus: r[11] || '—', listed: r[12] || '—', mdq: r[14] != null ? fmtNum(r[14]) : '—',
@@ -2559,7 +2694,31 @@ class Component extends DCLogic {
     const dyMonths = [...new Set(diaryAll.map(r => r._month))];
     const diaryFiltered = diaryAll.filter(r => (dyMonth === 'All' || r._month === dyMonth) && (dyStatus === 'All' || r._status === dyStatus));
     const dyPg = mkPager('dyPage', diaryFiltered.length);
-    const diaryDaily = diaryFiltered.slice(dyPg.start, dyPg.start + 30);
+    const dyView = s.dyView || 'day';
+    const pctOf = (a, b) => (b ? fmtPct(a / b) : '—');
+    const repRows = Object.entries(dyRepAgg).filter(([n]) => !selectedSet || selectedSet.has(n)).sort((a, b) => (b[1].planned ? b[1].completed / b[1].planned : 0) - (a[1].planned ? a[1].completed / a[1].planned : 0)).map(([name, v]) => {
+      const rate = v.planned ? v.completed / v.planned : 0;
+      return { date: name, planned: v.planned, completed: v.completed, unplanned: v.unplanned,
+        offPct: pctOf(v.unplanned, v.completed + v.unplanned), onPct: pctOf(v.completed, v.completed + v.unplanned), rate: fmtPct(rate),
+        rowStyle: 'border-top:1px solid #F1F3F7;',
+        barStyle: `height:100%; width:${(Math.min(1, rate) * 100).toFixed(1)}%; background:${rate >= 0.8 ? '#2FA860' : LIME}; border-radius:5px;` };
+    });
+    const diaryDaily = dyView === 'rep' ? repRows : diaryFiltered.slice(dyPg.start, dyPg.start + 30);
+    // Summary + charts under the table (follow the month, date and Blitz filters).
+    const sumT = Object.values(dyRepAgg).reduce((a, v) => ({ planned: a.planned + v.planned, completed: a.completed + v.completed, unplanned: a.unplanned + v.unplanned }), { planned: 0, completed: 0, unplanned: 0 });
+    const dySummary = {
+      planned: fmtNum(sumT.planned), completed: fmtNum(sumT.completed), unplanned: fmtNum(sumT.unplanned),
+      rate: pctOf(sumT.completed, sumT.planned), onPct: pctOf(sumT.completed, sumT.completed + sumT.unplanned), offPct: pctOf(sumT.unplanned, sumT.completed + sumT.unplanned),
+      onBar: `height:100%; width:${sumT.completed + sumT.unplanned ? (100 * sumT.completed / (sumT.completed + sumT.unplanned)).toFixed(1) : 0}%; background:#2FA860;`,
+    };
+    const dyRepChart = repRows.map(r => {
+      const v = dyRepAgg[r.date]; const tot = v.completed + v.unplanned;
+      return { name: r.date, rate: r.rate, onPct: r.onPct,
+        rateBar: `height:12px; width:${v.planned ? Math.min(100, 100 * v.completed / v.planned).toFixed(1) : 0}%; background:${BLUE}; border-radius:4px;`,
+        onBar: `height:100%; width:${tot ? (100 * v.completed / tot).toFixed(1) : 0}%; background:#2FA860;` };
+    });
+    const dayChartSrc = diaryAll.filter(r => r.rate !== 'Upcoming' && (dyMonth === 'All' || r._month === dyMonth)).slice(0, 31).reverse();
+    const dyDayChart = dayChartSrc.map(r => { const pc = parseFloat(String(r.rate)) || 0; return { label: r.date, rate: r.rate, colStyle: `width:100%; height:${Math.max(2, Math.min(100, pc)) * 1.2}px; background:${pc >= 80 ? '#2FA860' : LIME}; border-radius:3px 3px 0 0;` }; });
     const pgUi = {
       attPg, dyPg,
       dyMonthValue: dyMonth, dyMonthOptions: ['All', ...dyMonths].map(v => ({ v, label: v === 'All' ? 'All months' : v })), dyMonthStyle: dySel(dyMonth !== dyMonthDefault),
@@ -2568,12 +2727,18 @@ class Component extends DCLogic {
       dyOnStatus: (e) => this.setState({ dyStatus: e.target.value, dyPage: 0 }),
       dyHasFilters: dyMonth !== dyMonthDefault || dyStatus !== 'All',
       dyClear: () => this.setState({ dyMonth: null, dyStatus: 'All', dyPage: 0 }),
+      dyViewValue: dyView, dyViewOptions: [{ v: 'day', label: 'By day' }, { v: 'rep', label: 'By Blitz member' }], dyViewStyle: dySel(dyView !== 'day'),
+      dyOnView: (e) => this.setState({ dyView: e.target.value, dyPage: 0 }),
+      dyIsRepView: dyView === 'rep', dyNotRepView: dyView !== 'rep', dyFirstCol: dyView === 'rep' ? 'Blitz member' : 'Date',
+      dySummary, dyRepChart, dyDayChart, dyHasRepChart: dyRepChart.length > 0, dyHasDayChart: dyDayChart.length > 0,
     };
     const cfLo = Math.max(0, Math.min(cfPage - 3, cfPages - 7));
     const cfPageButtons = [];
     for (let p = cfLo; p < Math.min(cfPages, cfLo + 7); p++) cfPageButtons.push({ label: String(p + 1), disabled: p === cfPage, style: cfBtn(p === cfPage, p === cfPage), onClick: () => cfGo(p) });
     const cfStart = cfPage * CF_PAGE;
+    const cfRedoCount = competitorFiltered.filter(r => cfMissing(r).length).length;
     const competitorRows = competitorFiltered.slice(cfStart, cfStart + CF_PAGE).map(r => ({
+      ...redoInfo(cfMissing(r)),
       blitz: r[0] || '—', channel: r[1], storeCode: r[2], storeName: r[3] || '—', region: r[4], category: r[5], date: r[15] || '—',
       competitor: r[6], competitorSku: r[7], skuStatus: r[8] || '—',
       competitorPrice: r[9] != null && r[9] !== '' ? fmtR(r[9]) : '—', onPromo: r[10] || '—', totalSoh: r[11] != null && r[11] !== '' ? fmtNum(r[11]) : '—',
@@ -2670,7 +2835,9 @@ class Component extends DCLogic {
     const EX_COLS = [['date', 'Date', r => r[10], 1], ['month', 'Month', r => srcOf(r[11], r[10]), 1], ['blitz', 'Blitz', r => r[0]], ['channel', 'Channel', r => r[1]], ['store', 'Store', r => r[3]], ['region', 'Region', r => r[4]], ['category', 'Category', r => r[5]], ['area', 'Display Area', r => r[7]], ['result', 'Result', r => r[12]], ['sku', 'SKU', r => r[8], 1]].map(([k, label, get, text]) => ({ k, label, get, text: !!text }));
     const exT = mkColTable(executionFiltered, EX_COLS, 'exCol', 'exPage');
     executionFiltered = exT.filtered;
+    const exRedoCount = executionFiltered.filter(r => exMissing(r).length).length;
     const executionRows = exT.pageRows.map(r => ({
+      ...redoInfo(exMissing(r)),
       blitz: r[0], channel: r[1], storeCode: r[2], storeName: r[3], region: r[4], category: r[5],
       beforeImage: r[6], displayArea: r[7], sku: r[8], afterImage: String(r[9] || '').startsWith('assets/execution/') ? 'Photo ✓' : r[9],
       hasBefore: !!r[6], hasAfter: !!r[9],
@@ -2716,7 +2883,9 @@ class Component extends DCLogic {
         { label: 'Channel', value: cf.channel || 'All', options: blitzChannelOptions, onChange: (e) => this.setCrossFilter('blitzPerformance', 'channel', e.target.value) },
         { label: 'Store', value: cf.store || 'All', options: blitzStoreOptions, onChange: (e) => this.setCrossFilter('blitzPerformance', 'store', e.target.value) },
         { label: 'Blitz Rep', value: cf.rep || 'All', options: blitzRepOptions, onChange: (e) => this.setCrossFilter('blitzPerformance', 'rep', e.target.value) },
+        { label: 'Region', value: cf.region || 'All', options: blitzRegionOptions, onChange: (e) => this.setCrossFilter('blitzPerformance', 'region', e.target.value) },
         { label: 'Month / Period', value: blitzPeriod, options: blitzPeriodOptions, onChange: (e) => this.setCrossFilter('blitzPerformance', 'period', e.target.value) },
+        { label: 'Summary by', value: bpSumBy, options: ['channel', 'region'], onChange: (e) => this.setCrossFilter('blitzPerformance', 'bpSumBy', e.target.value) },
       ];
     } else if (active === 'salesValue') {
       const stores = ['All', ...new Set(d.salesValue.map(r => r[1]))].filter(Boolean).slice(0, 500);
@@ -2783,15 +2952,17 @@ class Component extends DCLogic {
     } else if (active === 'blitz') {
       const totalPlanned = blitzMembers.reduce((a, m) => a + (m.planned || 0), 0);
       const totalCompleted = blitzMembers.reduce((a, m) => a + (m.completed || 0), 0);
-      const realCount = blitzMembers.filter(m => m.isReal).length;
-      const coverageCount = blitzMembers.filter(m => m.hasCoverage).length;
+      // Both follow the Month and From/To Day filters (repDiaryStats is scoped to them).
+      const realCount = blitzMembers.filter(m => (repDiaryStats[m.name] || {}).visits > 0).length;
+      const coverageCount = blitzMembers.filter(m => { const st = repDiaryStats[m.name]; return st && st.planned > 0 && st.completed >= st.planned; }).length;
+      const rangeLabel = (bcf.blitzDateFrom || bcf.blitzDateTo) ? ((bcf.blitzDateFrom || '…') + ' to ' + (bcf.blitzDateTo || '…')) : (blitzYm === 'All' ? 'All months' : ymLabel(blitzYm));
       kpis = [
         { label: 'Planned Calls', value: fmtNum(totalPlanned), delta: '', deltaStyle: '' },
         { label: 'Completed Calls', value: fmtNum(totalCompleted), delta: '', deltaStyle: '' },
-        { label: 'Completion Rate', value: fmtPct(totalPlanned ? totalCompleted / totalPlanned : 0), delta: blitzYm === 'All' ? 'All months' : ymLabel(blitzYm), deltaStyle: 'font-size:11.5px; font-weight:700; color:#8592A6;' },
+        { label: 'Completion Rate', value: fmtPct(totalPlanned ? totalCompleted / totalPlanned : 0), delta: rangeLabel, deltaStyle: 'font-size:11.5px; font-weight:700; color:#8592A6;' },
         { label: 'Off-Diary Visits', value: (() => { const o = blitzMembers.reduce((a, m) => a + m.offDiaryCount, 0), v = blitzMembers.reduce((a, m) => a + m.offDiaryVisits, 0); return v ? fmtPct(o / v) : '—'; })(), delta: '', deltaStyle: '' },
-        { label: 'Reps with Attendance Data', value: realCount + ' / ' + blitzMembers.length, delta: '', deltaStyle: '' },
-        { label: 'Reps with Full Coverage %', value: coverageCount + ' / ' + blitzMembers.length, delta: '', deltaStyle: '' },
+        { label: 'Reps with Attendance Data', value: realCount + ' / ' + blitzMembers.length, delta: 'visited at least one store', deltaStyle: 'font-size:11px; color:#8592A6;' },
+        { label: 'Reps with Full Coverage %', value: coverageCount + ' / ' + blitzMembers.length, delta: '100% of planned calls done', deltaStyle: 'font-size:11px; color:#8592A6;' },
       ];
     } else if (active === 'blitzPerformance') {
       kpis = [
@@ -2833,6 +3004,7 @@ class Component extends DCLogic {
       const delistedCount = stockPricingFiltered.filter(r => String(r[12]).toLowerCase() === 'no').length;
       kpis = [
         { label: 'SKUs Logged', value: fmtNum(stockPricingFiltered.length), delta: '', deltaStyle: '' },
+        { label: 'To Redo (missing info)', value: fmtNum(spRedoCount), delta: 'shown in yellow below', deltaStyle: 'font-size:11px; font-weight:700; color:#8A6A00; margin-top:4px;' },
         { label: 'Stores Covered', value: fmtNum(new Set(stockPricingFiltered.map(r => r[2] || r[3])).size), delta: '', deltaStyle: '' },
         { label: 'Flagged Delisted', value: fmtNum(delistedCount), delta: '', deltaStyle: '' },
         { label: 'Additional Stock Needed', value: fmtNum(additionalStockCount), delta: '', deltaStyle: '' },
@@ -2840,12 +3012,14 @@ class Component extends DCLogic {
     } else if (active === 'competitorFeedback') {
       kpis = [
         { label: 'Comparisons Logged', value: fmtNum(competitorFiltered.length), delta: '', deltaStyle: '' },
+        { label: 'To Redo (missing info)', value: fmtNum(cfRedoCount), delta: 'shown in yellow below', deltaStyle: 'font-size:11px; font-weight:700; color:#8A6A00; margin-top:4px;' },
         { label: 'Stores Covered', value: fmtNum(new Set(competitorFiltered.map(r => r[2] || r[3])).size), delta: '', deltaStyle: '' },
         { label: 'Competitors Tracked', value: fmtNum(new Set(competitorFiltered.map(r => r[6])).size), delta: '', deltaStyle: '' },
       ];
     } else if (active === 'executionReport') {
       kpis = [
         { label: 'Execution Rows Logged', value: fmtNum(executionFiltered.length), delta: '', deltaStyle: '' },
+        { label: 'To Redo (missing info)', value: fmtNum(exRedoCount), delta: 'shown in yellow below', deltaStyle: 'font-size:11px; font-weight:700; color:#8A6A00; margin-top:4px;' },
         { label: 'Stores Covered', value: fmtNum(new Set(executionFiltered.map(r => r[2] || r[3])).size), delta: '', deltaStyle: '' },
         { label: 'Display Areas Tracked', value: fmtNum(new Set(executionFiltered.map(r => r[7])).size), delta: '', deltaStyle: '' },
         { label: 'Photos Matched', value: fmtNum(execPhotoCards.length), delta: '', deltaStyle: '' },
@@ -2925,6 +3099,7 @@ class Component extends DCLogic {
       hasBlitzChannelPerf: blitzPerformanceByChannel.length > 0,
       blitzByRepChart,
       blitzByChannelChart,
+      bpSummaryRows, bpSummaryTotal, bpSumTitle: bpSumBy === 'region' ? 'Region' : 'Channel', bpHasSummary: bpSummaryRows.length > 0, bpPeriodLabel: blitzPeriod,
       expandedBlitzRep,
       blitzDetailRows,
       hasBlitzDetail,
@@ -2973,7 +3148,10 @@ class Component extends DCLogic {
       viewerName: s.viewerName || '',
       signOut: () => this.signOut(),
       viewTotal: s.viewTotal || 0,
-      viewStats: (s.viewStats || []).map(v => ({ name: v.name, count: v.count, last: v.last ? new Date(v.last).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—' })),
+      viewProblems: (s.viewProblems || []).slice(0, 25).map(p => ({ who: p.email, what: p.problem, when: new Date(p.at).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })),
+      viewProblemCount: (s.viewProblems || []).length,
+      viewNoProblems: !(s.viewProblems || []).length,
+      viewStats: (s.viewStats || []).map(v => ({ name: v.name, count: v.count, last: v.last ? new Date(v.last).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Never signed in' })),
       hasExecutionRows: executionRows.length > 0,
       executionFilteredCount: executionFiltered.length,
       spT, exT,

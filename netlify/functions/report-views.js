@@ -54,8 +54,19 @@ exports.handler = async (event) => {
         p.count += 1;
         if (!p.last || r.at > p.last) p.last = r.at;
       });
-      const people = Object.values(by).sort((a, b) => (a.last < b.last ? 1 : -1));
-      return json(200, { tenant, total: rows.length, people });
+      // People who should be using the dashboard show even with 0 sign-ins.
+      const EXPECTED = String(process.env.DASHBOARD_EXPECTED_USERS || 'jairus.reddy@philips.com,ronald.james@philips.com,nishay@leegrapulse.co.za,gordon@leegra.co.za,nikki@leegra.co.za')
+        .split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
+      for (const e of EXPECTED) if (!by[e]) by[e] = { name: e, count: 0, last: null };
+      // Failed sign-ins and connection errors, newest first (proof of what happened).
+      let problems = [];
+      try {
+        const fs = blobsStore(`report-signin-problems-${tenant}`);
+        const { blobs: fb } = await fs.list();
+        problems = (await Promise.all(fb.map(b => fs.get(b.key, { type: 'json' })))).filter(Boolean).sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 100);
+      } catch (e) {}
+      const people = Object.values(by).sort((a, b) => (b.count > 0) - (a.count > 0) || (a.last < b.last ? 1 : -1));
+      return json(200, { tenant, total: rows.length, people, problems, checkedAt: new Date().toISOString() });
     } catch (err) {
       return json(200, { tenant, total: 0, people: [], error: 'views unavailable' });
     }
@@ -66,18 +77,27 @@ exports.handler = async (event) => {
   try { body = JSON.parse(event.body || '{}'); } catch { return json(400, { error: 'Invalid JSON' }); }
   const tenant = String(body.tenant || 'PH-201').trim().toUpperCase();
   if (!TENANTS.includes(tenant)) return json(400, { error: 'Unknown tenant' });
+  const logProblem = async (who, what) => {
+    try {
+      const at = new Date().toISOString();
+      await blobsStore(`report-signin-problems-${tenant}`).setJSON(`${at.replace(/[:.]/g, '-')}-${Math.random().toString(36).slice(2, 8)}`,
+        { at, email: String(who || '').trim().toLowerCase().slice(0, 120) || 'unknown', problem: String(what).slice(0, 200), ua: String(event.headers?.['user-agent'] || '').slice(0, 160) });
+    } catch (e) {}
+  };
+  // The page reports a connection error it hit (e.g. "No connection").
+  if (body.problem) { await logProblem(body.email, 'Page error: ' + body.problem); return json(200, { ok: true }); }
   let email, role = 'viewer';
   if (body.token) {
     const claims = jwt.verify(String(body.token));
     const allowed = claims && (String(claims.role || '').startsWith('leegra_') || claims.tenantCode === tenant);
-    if (!allowed) return json(401, { error: 'Please sign in again.' });
+    if (!allowed) { await logProblem(claims && claims.email, 'Sign-in token not valid for this dashboard'); return json(401, { error: 'Please sign in again.' }); }
     email = String(claims.email || '').trim().toLowerCase().slice(0, 120) || 'leegra';
     role = String(claims.role || 'client');
   } else {
     email = String(body.email || '').trim().toLowerCase().slice(0, 120);
     const code = String(body.code || '').trim().toUpperCase();
-    if (!EMAIL_RE.test(email)) return json(400, { error: 'Enter a valid email address.' });
-    if (code !== CODE()) return json(401, { error: 'That code is not right. Use the newest code from your email.' });
+    if (!EMAIL_RE.test(email)) { await logProblem(email, 'Invalid email typed'); return json(400, { error: 'Enter a valid email address.' }); }
+    if (code !== CODE()) { await logProblem(email, 'Wrong code typed'); return json(401, { error: 'That code is not right. Use the newest code from your email.' }); }
   }
 
   if (!body.silent && !role.startsWith('leegra_')) {

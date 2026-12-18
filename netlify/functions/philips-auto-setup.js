@@ -54,9 +54,10 @@ exports.handler = async (event) => {
       out.allocation = 'done now';
     } else out.allocation = 'already done';
 
-    if (!(await meta.get(WA_BATCH, { type: 'json' }))) {
+    const waKey = WA_BATCH + '-' + (WA.version || '1');
+    if (!(await meta.get(waKey, { type: 'json' }))) {
       out.whatsapp = await loadWhatsappVisits();
-      await meta.setJSON(WA_BATCH, { at: new Date().toISOString(), ...out.whatsapp });
+      await meta.setJSON(waKey, { at: new Date().toISOString(), ...out.whatsapp });
     } else out.whatsapp = 'already done';
     return json(200, { ok: true, ...out });
   } catch (e) {
