@@ -46,7 +46,8 @@ exports.handler = async (event) => {
   const meta = blobsStore(`auto-setup-${TENANT}`);
   const out = {};
   try {
-    const allocKey = 'allocation-' + ALLOCATION_PERIOD.replace(/\s+/g, '-');
+    const ALLOC_VERSION = (() => { try { return require('./_philips-dec-allocation.json').version || ''; } catch { return ''; } })();
+    const allocKey = 'allocation-' + ALLOCATION_PERIOD.replace(/\s+/g, '-') + (ALLOC_VERSION ? '-' + ALLOC_VERSION : '');
     if (!(await meta.get(allocKey, { type: 'json' }))) {
       const r = await runAllocation({});
       if (r.statusCode !== 200) throw new Error('allocation failed');

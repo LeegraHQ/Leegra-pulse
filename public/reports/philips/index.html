@@ -429,7 +429,7 @@
 
       <!-- SECTION: Blitz Call Diary -->
       <sc-if value="{{ isBlitz }}" hint-placeholder-val="{{ false }}">
-        <div style="background:#FFFBEA; border:1px solid #F5E6A3; border-radius:12px; padding:10px 16px; margin-bottom:16px; font-size:12px; color:#8A6A00;">
+        <div style="display:none; background:#FFFBEA; border:1px solid #F5E6A3; border-radius:12px; padding:10px 16px; margin-bottom:16px; font-size:12px; color:#8A6A00;">
           Real attendance data covers all 9 reps, and all 9 now have a real call diary to compute coverage % against (green badge). Nishay Singh's diary lists a JHB Central/South rotation, but his real visits skew more into JHB North/PTA — the low match rate reflects that route mismatch, not guesswork. Click "Show detail" on any rep to drill into their individual visits.
         </div>
         <div style="background:#fff; border:1px solid #E4E9F0; border-radius:14px; padding:6px 8px; margin-bottom:16px;">
@@ -607,7 +607,7 @@
 
       <!-- SECTION: Stock Count & Pricing (new weekly cadence, separate slicer) -->
       <sc-if value="{{ isStockPricing }}" hint-placeholder-val="{{ false }}">
-        <div style="background:#FFFBEA; border:1px solid #F5E6A3; border-radius:12px; padding:10px 16px; margin-bottom:16px; font-size:12px; color:#8A6A00;">
+        <div style="display:none; background:#FFFBEA; border:1px solid #F5E6A3; border-radius:12px; padding:10px 16px; margin-bottom:16px; font-size:12px; color:#8A6A00;">
           May – September 2026 rows come from the store surveys, which captured availability and listing only — prices, SOH, MDQ and quantities are blank for those months and can be filled manually. From October, rows come from the Pulse app Stock Count &amp; Pricing survey.
         </div>
         <div style="background:#fff; border:1px solid #E4E9F0; border-radius:14px; overflow:auto;">
@@ -652,7 +652,7 @@
 
       <!-- SECTION: Competitor Feedback (new weekly cadence, separate slicer) -->
       <sc-if value="{{ isCompetitorFeedback }}" hint-placeholder-val="{{ false }}">
-        <div style="background:#FFFBEA; border:1px solid #F5E6A3; border-radius:12px; padding:10px 16px; margin-bottom:16px; font-size:12px; color:#8A6A00;">
+        <div style="display:none; background:#FFFBEA; border:1px solid #F5E6A3; border-radius:12px; padding:10px 16px; margin-bottom:16px; font-size:12px; color:#8A6A00;">
           National price check per channel: each Philips SKU is listed against its closest competitor SKUs (up to 3). Store-level weekly feedback will add to this table once reps submit it in the app.
         </div>
         <div style="background:#fff; border:1px solid #E4E9F0; border-radius:14px; overflow:auto;">
@@ -735,7 +735,7 @@
 
       <!-- SECTION: Execution (Image Report) (new weekly cadence, separate slicer) -->
       <sc-if value="{{ isExecutionReport }}" hint-placeholder-val="{{ false }}">
-        <div style="background:#FFFBEA; border:1px solid #F5E6A3; border-radius:12px; padding:10px 16px; margin-bottom:16px; font-size:12px; color:#8A6A00;">
+        <div style="display:none; background:#FFFBEA; border:1px solid #F5E6A3; border-radius:12px; padding:10px 16px; margin-bottom:16px; font-size:12px; color:#8A6A00;">
           May – September 2026 rows come from the store surveys (lighting boxes, standout displays, side wings, POSM). Before/After photos for those months will be added from the photo upload. From October, rows come from the Pulse app Execution survey.
         </div>
         <sc-if value="{{ hasExecPhotos }}" hint-placeholder-val="{{ true }}">
