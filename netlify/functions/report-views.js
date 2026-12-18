@@ -48,16 +48,24 @@ exports.handler = async (event) => {
       const { blobs } = await store.list();
       const rows = (await Promise.all(blobs.map(b => store.get(b.key, { type: 'json' })))).filter(Boolean);
       const by = {};
+      // Chris's own count starts again from 18 Dec 2026 09:00 SAST.
+      const RESET = { 'chris@leegra.co.za': '2026-12-18T07:00:00.000Z' };
       rows.forEach(r => {
+        if (RESET[r.email] && String(r.at) < RESET[r.email]) return;
         const key = r.email || r.name || 'unknown';
-        const p = by[key] || (by[key] = { name: key, count: 0, last: null });
+        const p = by[key] || (by[key] = { name: key, count: 0, last: null, shared: 0 });
         p.count += 1;
+        if (r.via === 'shared code') p.shared = (p.shared || 0) + 1;
         if (!p.last || r.at > p.last) p.last = r.at;
       });
       // People who should be using the dashboard show even with 0 sign-ins.
-      const EXPECTED = String(process.env.DASHBOARD_EXPECTED_USERS || 'jairus.reddy@philips.com,ronald.james@philips.com,nishay@leegrapulse.co.za,gordon@leegra.co.za,nikki@leegra.co.za')
+      const EXPECTED = String(process.env.DASHBOARD_EXPECTED_USERS || 'chris@leegra.co.za,jairus.reddy@philips.com,ronald.james@philips.com,nishay@leegrapulse.co.za,deante.pillay@leegra.co.za')
         .split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
       for (const e of EXPECTED) if (!by[e]) by[e] = { name: e, count: 0, last: null };
+      // Left out of the list for now.
+      const HIDDEN = String(process.env.DASHBOARD_HIDDEN_USERS || 'nikki@leegra.co.za,gordon@leegra.co.za,status-check@leegra.co.za').split(',').map(e => e.trim().toLowerCase());
+      for (const h of HIDDEN) delete by[h];
+      if (by['chris@leegra.co.za']) by['chris@leegra.co.za'].label = 'Admin (Chris)';
       // Failed sign-ins and connection errors, newest first (proof of what happened).
       let problems = [];
       try {
@@ -107,7 +115,7 @@ exports.handler = async (event) => {
     const at = new Date().toISOString();
     const id = `${at.replace(/[:.]/g, '-')}-${Math.random().toString(36).slice(2, 8)}`;
     const ua = String(event.headers?.['user-agent'] || '').slice(0, 200);
-    await blobsStore(`report-views-${tenant}`).setJSON(id, { id, email, at, ua });
+    await blobsStore(`report-views-${tenant}`).setJSON(id, { id, email, at, ua, via: body.token ? 'personal code' : 'shared code' });
   }
   return json(200, { ok: true, email, role });
 };
